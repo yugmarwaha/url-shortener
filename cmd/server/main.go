@@ -14,25 +14,43 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
+
+	"github.com/yugmarwaha/url-shortener/internal/httpapi"
+	"github.com/yugmarwaha/url-shortener/internal/shortcode"
+	"github.com/yugmarwaha/url-shortener/internal/shortener"
+	"github.com/yugmarwaha/url-shortener/internal/store"
+	"github.com/yugmarwaha/url-shortener/migrations"
 )
 
+// maxDBConns is the Postgres pool size (ADR 0017).
+const maxDBConns = 20
+
 type config struct {
-	addr        string
-	databaseURL string
-	redisURL    string
+	addr         string
+	baseURL      string
+	databaseURL  string
+	redisURL     string
+	shortcodeKey string
 }
 
 func loadConfig() (config, error) {
 	cfg := config{
-		addr:        getenv("ADDR", ":8080"),
-		databaseURL: os.Getenv("DATABASE_URL"),
-		redisURL:    os.Getenv("REDIS_URL"),
+		addr:         getenv("ADDR", ":8080"),
+		baseURL:      getenv("BASE_URL", "http://localhost:8080"),
+		databaseURL:  os.Getenv("DATABASE_URL"),
+		redisURL:     os.Getenv("REDIS_URL"),
+		shortcodeKey: os.Getenv("SHORTCODE_KEY"),
 	}
 	if cfg.databaseURL == "" {
 		return cfg, errors.New("DATABASE_URL is required")
 	}
 	if cfg.redisURL == "" {
 		return cfg, errors.New("REDIS_URL is required")
+	}
+	// No default key: a default would end up in real use, and changing the key
+	// later breaks every link (ADR 0018).
+	if cfg.shortcodeKey == "" {
+		return cfg, errors.New("SHORTCODE_KEY is required")
 	}
 	return cfg, nil
 }
@@ -60,11 +78,30 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	db, err := pgxpool.New(ctx, cfg.databaseURL)
+	enc, err := shortcode.New([]byte(cfg.shortcodeKey))
+	if err != nil {
+		return err
+	}
+
+	if err := migrations.Up(cfg.databaseURL); err != nil {
+		return err
+	}
+
+	poolCfg, err := pgxpool.ParseConfig(cfg.databaseURL)
+	if err != nil {
+		return err
+	}
+	poolCfg.MaxConns = maxDBConns
+	db, err := pgxpool.NewWithConfig(ctx, poolCfg)
 	if err != nil {
 		return err
 	}
 	defer db.Close()
+
+	svc, err := shortener.New(store.New(db), enc, cfg.baseURL)
+	if err != nil {
+		return err
+	}
 
 	redisOpts, err := redis.ParseURL(cfg.redisURL)
 	if err != nil {
@@ -75,6 +112,7 @@ func run() error {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", healthHandler(db, rdb))
+	httpapi.Routes(mux, svc)
 
 	srv := &http.Server{
 		Addr:              cfg.addr,
