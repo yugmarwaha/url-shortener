@@ -25,7 +25,7 @@ func TestShortenAndRedirect(t *testing.T) {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	httpapi.Routes(mux, svc)
+	httpapi.Routes(mux, svc, nil)
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 

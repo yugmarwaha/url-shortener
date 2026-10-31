@@ -18,6 +18,7 @@ import (
 	"github.com/yugmarwaha/url-shortener/internal/cache"
 	"github.com/yugmarwaha/url-shortener/internal/httpapi"
 	"github.com/yugmarwaha/url-shortener/internal/metrics"
+	"github.com/yugmarwaha/url-shortener/internal/ratelimit"
 	"github.com/yugmarwaha/url-shortener/internal/shortcode"
 	"github.com/yugmarwaha/url-shortener/internal/shortener"
 	"github.com/yugmarwaha/url-shortener/internal/store"
@@ -37,8 +38,15 @@ const (
 	maxIDRefresh = time.Second
 )
 
+// rateLimits are the per-IP token buckets (ADR 0015).
+var rateLimits = map[string]ratelimit.Rule{
+	httpapi.RouteShorten:  {Rate: 10.0 / 60, Burst: 20}, // 10 per minute
+	httpapi.RouteRedirect: {Rate: 100, Burst: 200},
+}
+
 type config struct {
 	addr         string
+	allowlist    string
 	baseURL      string
 	databaseURL  string
 	redisURL     string
@@ -48,6 +56,7 @@ type config struct {
 func loadConfig() (config, error) {
 	cfg := config{
 		addr:         getenv("ADDR", ":8080"),
+		allowlist:    os.Getenv("RATE_LIMIT_ALLOWLIST"),
 		baseURL:      getenv("BASE_URL", "http://localhost:8080"),
 		databaseURL:  os.Getenv("DATABASE_URL"),
 		redisURL:     os.Getenv("REDIS_URL"),
@@ -91,6 +100,10 @@ func run() error {
 	defer stop()
 
 	enc, err := shortcode.New([]byte(cfg.shortcodeKey))
+	if err != nil {
+		return err
+	}
+	allowlist, err := ratelimit.ParseAllowlist(cfg.allowlist)
 	if err != nil {
 		return err
 	}
@@ -139,7 +152,8 @@ func run() error {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", healthHandler(db, rdb))
 	mux.Handle("GET /metrics", m.Handler())
-	httpapi.Routes(mux, svc)
+	limiter := ratelimit.New(rdb, rateLimits, allowlist, m.RateLimitDecision)
+	httpapi.Routes(mux, svc, limiter.Wrap)
 
 	srv := &http.Server{
 		Addr:              cfg.addr,

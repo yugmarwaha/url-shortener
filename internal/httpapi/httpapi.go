@@ -13,10 +13,23 @@ import (
 // maxBodyBytes caps POST bodies: a 2,048-char URL plus JSON fits easily.
 const maxBodyBytes = 4 << 10
 
+// Route names passed to Limit. They match the rate-limit rules (ADR 0015).
+const (
+	RouteShorten  = "shorten"
+	RouteRedirect = "redirect"
+)
+
+// Limit wraps a route's handler, for example with a rate limiter. A nil Limit
+// leaves handlers unwrapped.
+type Limit func(route string, h http.Handler) http.Handler
+
 // Routes registers the link endpoints on mux.
-func Routes(mux *http.ServeMux, svc *shortener.Service) {
-	mux.HandleFunc("POST /shorten", shorten(svc))
-	mux.HandleFunc("GET /{code}", redirect(svc))
+func Routes(mux *http.ServeMux, svc *shortener.Service, limit Limit) {
+	if limit == nil {
+		limit = func(_ string, h http.Handler) http.Handler { return h }
+	}
+	mux.Handle("POST /shorten", limit(RouteShorten, shorten(svc)))
+	mux.Handle("GET /{code}", limit(RouteRedirect, redirect(svc)))
 }
 
 func shorten(svc *shortener.Service) http.HandlerFunc {

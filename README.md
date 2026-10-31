@@ -68,12 +68,12 @@ The integration tests start their own Postgres containers, so OrbStack must be r
 
 | Request | Success | Errors |
 |---|---|---|
-| `POST /shorten` with body `{"url": "..."}` | `201 {"code", "short_url"}` | `400` for invalid JSON, an invalid URL, or a body over 4 KB |
-| `GET /{code}` | `302` with `Location` set to the long URL | `404` for an unknown or malformed code |
+| `POST /shorten` with body `{"url": "..."}` | `201 {"code", "short_url"}` | `400` for invalid JSON, an invalid URL, or a body over 4 KB. `429` above 10 per minute per IP, bursts of 20. |
+| `GET /{code}` | `302` with `Location` set to the long URL | `404` for an unknown or malformed code. `429` above 100 per second per IP, bursts of 200. |
 | `GET /health` | `200 {"postgres": "ok", "redis": "ok"}` | `503` with the failing dependency's error |
 | `GET /metrics` | `200` with metrics in Prometheus text format | None |
 
-Every error body is `{"error": "..."}`.
+Every error body is `{"error": "..."}`. A `429` also has a `Retry-After` header in seconds.
 
 ## Config
 
@@ -86,6 +86,7 @@ The app reads these environment variables. Compose sets `DATABASE_URL` and `REDI
 | `REDIS_URL` | Yes | None | Redis connection URL |
 | `BASE_URL` | No | `http://localhost:8080` | Start of every short link |
 | `ADDR` | No | `:8080` | Address the server listens on |
+| `RATE_LIMIT_ALLOWLIST` | No | Empty | Comma-separated IPs and CIDR ranges that skip rate limiting |
 
 ## Repository layout
 
@@ -99,6 +100,8 @@ Each folder has its own `README.md` that lists its files and what they do.
 | `internal/shortener/` | Validates URLs and connects storage to codes |
 | `internal/store/` | Reads and writes the `links` table |
 | `internal/httpapi/` | HTTP handlers for `/shorten` and `/{code}` |
+| `internal/cache/` | Redis cache for resolved links |
+| `internal/ratelimit/` | Token bucket rate limiter per IP, in Redis |
 | `internal/metrics/` | Prometheus metrics: HTTP traffic, query time, pool usage |
 | `internal/testdb/` | Starts a real Postgres container for tests |
 | `migrations/` | Numbered SQL files that define the schema |
@@ -108,4 +111,4 @@ Each folder has its own `README.md` that lists its files and what they do.
 | `docs/GLOSSARY.md` | Every technical term, in plain words |
 | `.claude/` | Rules and skills for Claude Code |
 
-A redirect travels through the packages in this order: `httpapi` receives the request, `shortener` decodes the code with `shortcode`, and `store` reads the row.
+A redirect travels through the packages in this order: `ratelimit` checks the client IP, `httpapi` receives the request, and `shortener` decodes the code with `shortcode`. `shortener` then rejects IDs above the largest known ID, checks `cache`, and reads from `store` only on a cache miss.
