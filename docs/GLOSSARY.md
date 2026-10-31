@@ -81,6 +81,12 @@ Every term used in this project's design, in plain words. Grouped by topic.
 - **Grafana**: draws graphs of those numbers.
 - **Metrics**: numbers the app reports about itself, like cache hit ratio or request latency.
 - **Environment variable**: a setting passed to the app from outside the code, like the Feistel key.
+- **`.env` file**: a local file holding environment variables. Git ignores it so secrets never get committed; `.env.example` shows which variables exist.
+- **Dockerfile**: the recipe for building the app's container image.
+- **Multi-stage build**: a Dockerfile that compiles in one container (with Go installed) and copies only the finished program into a small second one. The final image is tiny and has no build tools.
+- **Volume**: storage that outlives a container. Postgres data lives in one, so stopping containers doesn't delete your links.
+- **Health check**: an endpoint (`/health`) that reports whether the app and its dependencies are working. Compose and load balancers use it to decide if the app is ready.
+- **Graceful shutdown**: when told to stop, the server stops taking new requests but finishes the ones in progress, so nobody gets a broken response during a restart.
 
 ## Design and process
 
