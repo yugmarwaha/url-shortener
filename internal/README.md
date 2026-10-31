@@ -9,6 +9,7 @@ The service's packages. Go does not let code outside this module import them.
 | `shortener` | Validates URLs, connects storage to codes, decides when to use the cache | `shortcode`, `store` |
 | `cache` | Redis implementation of `shortener.Cache` | `shortener` |
 | `httpapi` | HTTP handlers | `shortener` |
+| `ratelimit` | Token bucket per IP in Redis | nothing in this repo |
 | `metrics` | Prometheus metrics for HTTP, queries, and the pool | nothing in this repo |
 | `testdb` | Starts Postgres and Redis for tests | `migrations` |
 
