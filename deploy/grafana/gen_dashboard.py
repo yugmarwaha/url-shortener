@@ -46,6 +46,8 @@ panel("Cache hit ratio", "Share of cache reads answered by Redis: hits and negat
       [(f'sum(rate(cache_requests_total{{result=~"hit|negative_hit"}}{R})) / sum(rate(cache_requests_total{{result!="above_max_id"}}{R}))', "hit ratio")], "percentunit", 12, 40)
 panels[-1]["fieldConfig"]["defaults"]["min"] = 0
 panels[-1]["fieldConfig"]["defaults"]["max"] = 1
+panel("Rate limiter decisions per second", "allowed and limited are checked against Redis. allowlisted skip the check. error means Redis failed and the request went through (fail open).",
+      [(f'sum by (route, result) (rate(rate_limit_decisions_total{R}))', "{{route}} {{result}}")], "reqps", 0, 48, w=24)
 dash = {"uid": "shortener", "title": "URL shortener", "schemaVersion": 39, "version": 1, "editable": True,
         "refresh": "5s", "time": {"from": "now-15m", "to": "now"}, "timezone": "browser", "tags": ["shortener"], "panels": panels}
 json.dump(dash, open(sys.argv[1], "w"), indent=2); open(sys.argv[1], "a").write("\n")

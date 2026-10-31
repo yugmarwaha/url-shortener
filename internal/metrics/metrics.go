@@ -30,6 +30,7 @@ type Metrics struct {
 	requestDuration *prometheus.HistogramVec
 	queryDuration   *prometheus.HistogramVec
 	cacheResults    *prometheus.CounterVec
+	rateLimit       *prometheus.CounterVec
 }
 
 // New returns Metrics with Go runtime and process collectors registered.
@@ -54,12 +55,17 @@ func New() *Metrics {
 			Name: "cache_requests_total",
 			Help: "Redirect lookups by outcome: hit, negative_hit, miss, error, or above_max_id.",
 		}, []string{"result"}),
+		rateLimit: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "rate_limit_decisions_total",
+			Help: "Rate limiter decisions by route and result: allowed, limited, allowlisted, or error.",
+		}, []string{"route", "result"}),
 	}
 	m.registry.MustRegister(
 		m.requests,
 		m.requestDuration,
 		m.queryDuration,
 		m.cacheResults,
+		m.rateLimit,
 		collectors.NewGoCollector(),
 		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
 	)
@@ -105,6 +111,11 @@ func (r *statusRecorder) Unwrap() http.ResponseWriter { return r.ResponseWriter 
 // shortener.WithCacheObserver.
 func (m *Metrics) CacheResult(result string) {
 	m.cacheResults.WithLabelValues(result).Inc()
+}
+
+// RateLimitDecision counts one rate limiter decision. Pass it to ratelimit.New.
+func (m *Metrics) RateLimitDecision(route, result string) {
+	m.rateLimit.WithLabelValues(route, result).Inc()
 }
 
 // QueryTracer returns a pgx tracer that times every query. Set it on

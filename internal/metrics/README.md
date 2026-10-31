@@ -12,6 +12,7 @@ Records numbers about the running service for Prometheus (ADR 0012, ADR 0022). E
 | `(*Metrics).QueryTracer()` | A pgx tracer that times every Postgres query. Set it on the pool config before the pool opens. |
 | `(*Metrics).RegisterPool(pool)` | Reports the pool's connection counts on every scrape. |
 | `(*Metrics).CacheResult(result)` | Counts one redirect lookup outcome. Pass it to `shortener.WithCacheObserver`. |
+| `(*Metrics).RateLimitDecision(route, result)` | Counts one rate limiter decision. Pass it to `ratelimit.New`. |
 
 ## Metrics
 
@@ -24,6 +25,7 @@ Records numbers about the running service for Prometheus (ADR 0012, ADR 0022). E
 | `db_pool_idle_conns` | gauge | none | Open connections waiting for work |
 | `db_pool_max_conns` | gauge | none | Pool size limit |
 | `db_pool_empty_acquire_total` | counter | none | Times a request waited because no idle connection was ready |
+| `rate_limit_decisions_total` | counter | `route`, `result` | Limiter decisions: `allowed`, `limited`, `allowlisted`, or `error` |
 | `cache_requests_total` | counter | `result` | Redirect lookups by outcome: `hit`, `negative_hit`, `miss`, `error`, or `above_max_id` |
 
 `route` is the mux pattern, such as `GET /{code}`, or `unmatched` if no route matched. It is never the raw path.

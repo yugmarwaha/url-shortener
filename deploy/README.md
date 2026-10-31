@@ -37,5 +37,6 @@ Config files that Compose mounts into the Prometheus and Grafana containers.
 | Goroutines and memory | `go_goroutines`, `process_resident_memory_bytes` | Steady growth means a leak |
 | Cache results per second | `cache_requests_total` | `miss` and `error` should be small next to `hit` |
 | Cache hit ratio | `cache_requests_total` | Share of cache reads that Redis answered |
+| Rate limiter decisions per second | `rate_limit_decisions_total` | `limited` rising during an attack, `error` meaning Redis is down |
 
 Grafana runs with anonymous admin access and no login form. That is safe only on your own machine.
