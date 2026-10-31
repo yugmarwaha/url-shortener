@@ -16,10 +16,11 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
-// latencyBuckets are the histogram bucket upper bounds in seconds. They are
-// dense below 50 ms because the SLO is p99 under 50 ms (ADR 0002).
+// latencyBuckets are the histogram bucket upper bounds in seconds. They start
+// at 0.1 ms because Postgres primary-key lookups take under 0.5 ms (ADR 0024),
+// and they are dense below 50 ms because the SLO is p99 under 50 ms (ADR 0002).
 var latencyBuckets = []float64{
-	0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5,
+	0.0001, 0.00025, 0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5,
 }
 
 // Metrics owns a registry and the collectors in it.
