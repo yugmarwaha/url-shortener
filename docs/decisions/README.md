@@ -22,3 +22,4 @@ Each file records one design decision: the context, the choice, the alternatives
 | [0016](0016-testing.md) | Test-first encoder, real containers in tests |
 | [0017](0017-connection-pool.md) | Postgres connection pool of 20 |
 | [0018](0018-config.md) | Config from environment variables |
+| [0019](0019-encoder-parameters.md) | Encoder parameters |
