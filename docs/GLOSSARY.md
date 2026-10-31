@@ -17,6 +17,8 @@ Every term used in this project's design, in plain words. Grouped by topic.
 - **VU (virtual user)**: one k6 worker that sends requests. In an open model, k6 adds VUs when responses are slow so it can keep the rate.
 - **Dropped iterations**: requests k6 wanted to send but couldn't, because all its VUs were busy waiting. A sign the server can't keep up.
 - **Saturation**: the point where a resource (CPU, connections, disk) is fully used and extra load turns into waiting.
+- **Bottleneck shift**: fixing the slowest part moves the limit to the next slowest part. Without the cache the limit was the 20-connection pool; with it, the limit became the laptop running both k6 and the service.
+- **Client-side vs server-side latency**: k6 measures the whole trip (client-side). The app measures only the time inside its handler (server-side). A big gap means requests wait before reaching the app, for example in the network or a busy CPU.
 - **Zipf (power-law) pattern**: link number i gets clicks in proportion to 1/i. Link 1 gets twice the clicks of link 2 and ten times those of link 10.
 - **Seeding**: filling the database with test data before a test.
 - **Port forwarding**: OrbStack passing traffic from a port on your Mac into a container. It adds a little latency and CPU.
@@ -79,6 +81,10 @@ Every term used in this project's design, in plain words. Grouped by topic.
 - **Negative caching**: also caching "this doesn't exist", so repeated requests for fake codes stop at the cache.
 - **Cache stampede (thundering herd)**: a popular entry expires and hundreds of requests hit the database at the same moment for the same row.
 - **singleflight**: a Go tool that lets only one of those identical requests query the database while the rest wait and share its answer.
+- **Cache warm-up**: the first minutes after a cache starts empty, when most lookups miss. Our hit ratio was 91.5% in the first step and 99.6% a minute later.
+- **Max-ID check**: the service remembers the largest link ID. A code that decodes to a bigger ID can't exist, so it gets a 404 without touching Redis or Postgres.
+- **Fail fast**: give up on a broken dependency in milliseconds instead of waiting seconds. Our Redis client times out after 100 ms and never retries, so a dead cache barely slows requests.
+- **Interface (Go)**: a list of methods a type must have. `shortener` asks for any `Cache`; `internal/cache` provides one backed by Redis. Swapping Redis for something else wouldn't touch `shortener`.
 
 ## Rate limiting
 
@@ -91,6 +97,11 @@ Every term used in this project's design, in plain words. Grouped by topic.
 - **Lua script**: a small program Redis runs as one atomic step. We use it for check-and-spend.
 - **Allowlist**: IPs that skip the rate limiter. Used so our own load test isn't blocked.
 - **Fail open / fail closed**: when the rate limiter is broken, let everyone through (open) or block everyone (closed).
+- **Retry-After**: a response header on a 429 that tells the client how many seconds to wait. Creates refill one token every 6 seconds, so the header says 6.
+- **Redis `TIME`**: Redis's own clock. The rate-limit script uses it so every app instance agrees on time.
+- **X-Forwarded-For**: a header that proxies use to pass along the original client IP. Any client can also fake it, so the limiter ignores it.
+- **NAT**: many devices sharing one public IP, like everyone on one office Wi-Fi. They share one rate-limit bucket.
+- **Docker gateway**: the address that traffic from your Mac appears to come from inside a container. Here it is `192.168.97.1`, which is why that address is on the allowlist for load tests.
 
 ## Infrastructure and tooling
 
