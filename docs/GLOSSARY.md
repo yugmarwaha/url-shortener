@@ -24,6 +24,13 @@ Every term used in this project's design, in plain words. Grouped by topic.
 - **Bijection**: a perfect one-to-one shuffle. Every input maps to exactly one output and back, so nothing collides and you can always reverse it.
 - **Feistel network**: a well-known recipe for building that kind of reversible shuffle from a secret key. ID 1 becomes some random-looking number, ID 2 another, never the same.
 - **Encode / decode**: `encode(id)` turns a database ID into a short code; `decode(code)` turns it back.
+- **Round**: one mixing step of the Feistel network. We run 6. Each round swaps the two halves and mixes one with the key; more rounds make the output look more random.
+- **Round key**: a different secret number for each round, made from the main key.
+- **Cycle walking**: the scramble works on numbers up to 2^42, which is more than fit in 7 characters (62^7). If the result is too big, scramble it again until it fits. It still never collides.
+- **XOR**: a bit operation that flips bits where the key has a 1. Doing it twice with the same key undoes it, which is why Feistel rounds can be reversed.
+- **Golden test**: a test that checks exact known outputs (ID 1 → `TJtnPXf`). If anyone changes the format by accident, it fails before existing links break.
+- **Benchmark**: a test that measures how long a function takes, here in nanoseconds (ns, a billionth of a second).
+- **Allocation**: asking for new memory. Fewer allocations means less work for Go's garbage collector, which cleans up unused memory.
 
 ## HTTP
 
