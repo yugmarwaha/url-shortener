@@ -1,3 +1,6 @@
 .DS_Store
 .env
 /bin/
+
+# Load-test codes; depend on the local SHORTCODE_KEY
+/loadtest/data/
