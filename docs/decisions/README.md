@@ -16,3 +16,9 @@ Each file records one design decision: the context, the choice, the alternatives
 | [0010](0010-rate-limiting.md) | Token bucket per IP in Redis |
 | [0011](0011-load-test-scenarios.md) | Separate capacity and abuse tests |
 | [0012](0012-metrics.md) | Prometheus metrics and a Grafana dashboard |
+| [0013](0013-api-shape.md) | JSON API shape |
+| [0014](0014-url-validation.md) | URL validation |
+| [0015](0015-rate-limit-numbers.md) | Rate limit numbers |
+| [0016](0016-testing.md) | Test-first encoder, real containers in tests |
+| [0017](0017-connection-pool.md) | Postgres connection pool of 20 |
+| [0018](0018-config.md) | Config from environment variables |

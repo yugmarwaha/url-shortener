@@ -21,4 +21,4 @@ Status: Accepted
 
 ## Consequences
 
-Short bursts pass, the average rate is capped. Exact limit numbers are set in a later ADR.
+Short bursts pass, the average rate is capped. Exact limit numbers are in ADR 0015.
