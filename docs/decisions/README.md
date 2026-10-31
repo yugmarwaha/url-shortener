@@ -28,3 +28,4 @@ Each file records one design decision: the context, the choice, the alternatives
 | [0022](0022-metric-labels-and-buckets.md) | Metric labels, buckets, and registry |
 | [0023](0023-load-test-design.md) | Load test design |
 | [0024](0024-sub-millisecond-buckets.md) | Add sub-millisecond histogram buckets |
+| [0025](0025-cache-implementation.md) | Cache implementation details |
