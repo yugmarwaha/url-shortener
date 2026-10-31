@@ -17,7 +17,7 @@ Every term used in this project's design, in plain words. Grouped by topic.
 ## Short codes
 
 - **Short code**: the part after the slash, like `k8Fq2Lm` in `http://localhost:8080/k8Fq2Lm`.
-- **Base62**: writing a number using 62 symbols (0–9, a–z, A–Z) instead of 10 digits. Bigger numbers fit in fewer characters. 7 base62 characters can hold about 3.5 trillion values.
+- **Base62**: writing a number using 62 symbols (0-9, A-Z, a-z) instead of 10 digits. Bigger numbers fit in fewer characters. 7 base62 characters can hold about 3.5 trillion values.
 - **Sequence**: a Postgres counter that hands out 1, 2, 3… and never gives the same number twice.
 - **Collision**: two different long URLs ending up with the same short code. Our design makes this impossible.
 - **Enumeration**: guessing every link by counting up (`/1`, `/2`, `/3`…). Plain counters allow it; scrambling prevents it.
@@ -49,6 +49,10 @@ Every term used in this project's design, in plain words. Grouped by topic.
 - **Deduplication**: giving the same long URL the same short code every time. We don't do it.
 - **Migration**: a numbered SQL file that changes the database structure, kept in git. Every machine applies the same files in the same order.
 - **Connection pool**: a set of open database connections the app reuses, because opening a new one per request is slow.
+- **Identity column**: a column Postgres fills with the next number from its own sequence. `links.id` is one, so the app never picks IDs.
+- **CHECK constraint**: a rule the database enforces on every row. `links` rejects any `long_url` over 2,048 characters, even if app code has a bug.
+- **Advisory lock**: a lock the app asks Postgres for by name. golang-migrate uses one so two app instances never run the same migration at once.
+- **Embedded files**: files compiled into the Go binary with `//go:embed`. The migrations ship inside the app, so the app can't run with the wrong SQL files.
 
 ## Caching
 
@@ -103,5 +107,8 @@ Every term used in this project's design, in plain words. Grouped by topic.
 - **Unit test**: tests one small piece of code alone.
 - **Integration test**: tests pieces working together, here against a real Postgres and Redis.
 - **Mock**: a fake stand-in for a real dependency. We avoid them for the database and cache.
+- **Fake**: a small working stand-in, like `memStore`, which keeps links in a list instead of Postgres. Used only where the database isn't what the test checks (ADR 0021).
+- **End-to-end test**: a test that goes through every layer: an HTTP request in, a row in Postgres, a redirect out.
+- **Body size limit**: the most bytes the server reads from a request. `POST /shorten` stops at 4 KB so nobody can send a huge body to use up memory.
 - **testcontainers**: a library that starts real Postgres and Redis containers for tests.
 - **TDD (test-driven development)**: write the test first, watch it fail, then write the code that makes it pass.
