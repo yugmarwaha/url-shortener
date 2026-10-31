@@ -16,6 +16,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/yugmarwaha/url-shortener/internal/httpapi"
+	"github.com/yugmarwaha/url-shortener/internal/metrics"
 	"github.com/yugmarwaha/url-shortener/internal/shortcode"
 	"github.com/yugmarwaha/url-shortener/internal/shortener"
 	"github.com/yugmarwaha/url-shortener/internal/store"
@@ -92,11 +93,14 @@ func run() error {
 		return err
 	}
 	poolCfg.MaxConns = maxDBConns
+	m := metrics.New()
+	poolCfg.ConnConfig.Tracer = m.QueryTracer()
 	db, err := pgxpool.NewWithConfig(ctx, poolCfg)
 	if err != nil {
 		return err
 	}
 	defer db.Close()
+	m.RegisterPool(db)
 
 	svc, err := shortener.New(store.New(db), enc, cfg.baseURL)
 	if err != nil {
@@ -112,11 +116,12 @@ func run() error {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", healthHandler(db, rdb))
+	mux.Handle("GET /metrics", m.Handler())
 	httpapi.Routes(mux, svc)
 
 	srv := &http.Server{
 		Addr:              cfg.addr,
-		Handler:           mux,
+		Handler:           m.Middleware(mux),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
