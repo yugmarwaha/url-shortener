@@ -11,8 +11,8 @@ A URL shortener in Go, backed by Postgres and a Redis cache, built to handle 5,0
 | 1. Skeleton: Go module, Compose with Postgres and Redis, `/health` | Done |
 | 2. Short-code encoder, built test-first | Done |
 | 3. Migration, create, and redirect, with no cache | Done |
-| 4. Prometheus metrics and a Grafana dashboard | Next |
-| 5. Baseline load test without the cache | Planned |
+| 4. Prometheus metrics and a Grafana dashboard | Done |
+| 5. Baseline load test without the cache | Next |
 | 6. Redis cache: cache-aside, negative caching, singleflight | Planned |
 | 7. Rate limiting | Planned |
 | 8. Final load tests and results | Planned |
@@ -30,7 +30,7 @@ You need OrbStack (or Docker), Go 1.27, and OpenSSL.
 	sed -i '' "s/^SHORTCODE_KEY=$/SHORTCODE_KEY=$(openssl rand -hex 32)/" .env
 	```
 
-2. Start the app, Postgres, and Redis:
+2. Start the app, Postgres, Redis, Prometheus, and Grafana:
 
 	```bash
 	docker compose up -d --build --wait
@@ -45,6 +45,8 @@ You need OrbStack (or Docker), Go 1.27, and OpenSSL.
 	You see a response like `{"code":"D8DcGbY","short_url":"http://localhost:8080/D8DcGbY"}`.
 
 4. Open the `short_url` in a browser. It redirects to `https://example.com`.
+
+5. Open the dashboard at http://localhost:3000. No login is needed. Prometheus is at http://localhost:9090.
 
 To stop everything, run `docker compose down`. To also delete the stored links, run `docker compose down -v`.
 
@@ -63,6 +65,7 @@ The integration tests start their own Postgres containers, so OrbStack must be r
 | `POST /shorten` with body `{"url": "..."}` | `201 {"code", "short_url"}` | `400` for invalid JSON, an invalid URL, or a body over 4 KB |
 | `GET /{code}` | `302` with `Location` set to the long URL | `404` for an unknown or malformed code |
 | `GET /health` | `200 {"postgres": "ok", "redis": "ok"}` | `503` with the failing dependency's error |
+| `GET /metrics` | `200` with metrics in Prometheus text format | None |
 
 Every error body is `{"error": "..."}`.
 
@@ -89,8 +92,10 @@ Each folder has its own `README.md` that lists its files and what they do.
 | `internal/shortener/` | Validates URLs and connects storage to codes |
 | `internal/store/` | Reads and writes the `links` table |
 | `internal/httpapi/` | HTTP handlers for `/shorten` and `/{code}` |
+| `internal/metrics/` | Prometheus metrics: HTTP traffic, query time, pool usage |
 | `internal/testdb/` | Starts a real Postgres container for tests |
 | `migrations/` | Numbered SQL files that define the schema |
+| `deploy/` | Prometheus config and the Grafana dashboard |
 | `docs/decisions/` | ADRs: one file per design decision |
 | `docs/GLOSSARY.md` | Every technical term, in plain words |
 | `.claude/` | Rules and skills for Claude Code |
