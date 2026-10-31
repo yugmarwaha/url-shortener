@@ -6,9 +6,10 @@ The service's packages. Go does not let code outside this module import them.
 |---|---|---|
 | `shortcode` | Turns IDs into codes and back | nothing in this repo |
 | `store` | Reads and writes the `links` table | nothing in this repo |
-| `shortener` | Validates URLs and connects storage to codes | `shortcode`, `store` |
+| `shortener` | Validates URLs, connects storage to codes, decides when to use the cache | `shortcode`, `store` |
+| `cache` | Redis implementation of `shortener.Cache` | `shortener` |
 | `httpapi` | HTTP handlers | `shortener` |
 | `metrics` | Prometheus metrics for HTTP, queries, and the pool | nothing in this repo |
-| `testdb` | Starts Postgres for tests | `migrations` |
+| `testdb` | Starts Postgres and Redis for tests | `migrations` |
 
 Each package has its own `README.md`.
