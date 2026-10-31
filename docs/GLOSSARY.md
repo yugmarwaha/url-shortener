@@ -91,6 +91,17 @@ Every term used in this project's design, in plain words. Grouped by topic.
 - **Prometheus**: collects numbers (metrics) from the app every few seconds.
 - **Grafana**: draws graphs of those numbers.
 - **Metrics**: numbers the app reports about itself, like cache hit ratio or request latency.
+- **Scrape**: Prometheus fetching `/metrics` from the app. Ours scrapes every 5 seconds.
+- **Counter**: a metric that only goes up, like total requests. Graphs show its rate: how fast it grows per second.
+- **Gauge**: a metric that goes up and down, like connections in use right now.
+- **Histogram**: a metric that sorts each measurement into buckets, such as "under 1 ms" or "under 5 ms". Prometheus estimates p50, p95, and p99 from the bucket counts.
+- **Bucket**: one range in a histogram. Percentiles can only be as precise as the buckets around them, so ours are dense near the 50 ms SLO.
+- **Label**: a name-value pair on a metric, like `route="GET /{code}"`. Each distinct set of labels is a separate series.
+- **Series**: one line on a graph: a metric plus one set of label values.
+- **Cardinality**: how many series a metric has. Putting every short code in a label would create one series per link and use up Prometheus's memory.
+- **Middleware**: code that wraps every HTTP handler. Ours records the route, status, and time of each request.
+- **Tracer**: a hook pgx calls at the start and end of every query. Ours times each one.
+- **Dashboard provisioning**: Grafana loading data sources and dashboards from files at startup, so nobody sets them up by hand.
 - **Environment variable**: a setting passed to the app from outside the code, like the Feistel key.
 - **`.env` file**: a local file holding environment variables. Git ignores it so secrets never get committed; `.env.example` shows which variables exist.
 - **Dockerfile**: the recipe for building the app's container image.
