@@ -48,7 +48,13 @@ You need OrbStack (or Docker), Go 1.27, and OpenSSL.
 
 5. Open the dashboard at http://localhost:3000. No login is needed. Prometheus is at http://localhost:9090.
 
+Compose publishes Postgres on host port 5433, not 5432, because a local Postgres often holds 5432.
+
 To stop everything, run `docker compose down`. To also delete the stored links, run `docker compose down -v`.
+
+## Load test it
+
+See `loadtest/README.md`. You need k6.
 
 ## Test it
 
@@ -88,6 +94,7 @@ Each folder has its own `README.md` that lists its files and what they do.
 | Path | Contents |
 |---|---|
 | `cmd/server/` | `main.go`: reads config, applies migrations, wires the packages, starts the server |
+| `cmd/seed/` | Inserts test links for load tests and writes their codes |
 | `internal/shortcode/` | Turns IDs into codes and back |
 | `internal/shortener/` | Validates URLs and connects storage to codes |
 | `internal/store/` | Reads and writes the `links` table |
@@ -96,6 +103,7 @@ Each folder has its own `README.md` that lists its files and what they do.
 | `internal/testdb/` | Starts a real Postgres container for tests |
 | `migrations/` | Numbered SQL files that define the schema |
 | `deploy/` | Prometheus config and the Grafana dashboard |
+| `loadtest/` | k6 load-test scripts |
 | `docs/decisions/` | ADRs: one file per design decision |
 | `docs/GLOSSARY.md` | Every technical term, in plain words |
 | `.claude/` | Rules and skills for Claude Code |
