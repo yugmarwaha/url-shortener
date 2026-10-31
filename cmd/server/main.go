@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 
+	"github.com/yugmarwaha/url-shortener/internal/cache"
 	"github.com/yugmarwaha/url-shortener/internal/httpapi"
 	"github.com/yugmarwaha/url-shortener/internal/metrics"
 	"github.com/yugmarwaha/url-shortener/internal/shortcode"
@@ -23,8 +24,18 @@ import (
 	"github.com/yugmarwaha/url-shortener/migrations"
 )
 
-// maxDBConns is the Postgres pool size (ADR 0017).
-const maxDBConns = 20
+const (
+	// maxDBConns is the Postgres pool size (ADR 0017).
+	maxDBConns = 20
+
+	// Redis must fail fast so a dead cache costs milliseconds, not seconds,
+	// before the request falls back to Postgres (ADR 0009, ADR 0025).
+	redisDialTimeout = 250 * time.Millisecond
+	redisIOTimeout   = 100 * time.Millisecond
+
+	// maxIDRefresh is how often the service rereads the largest link ID.
+	maxIDRefresh = time.Second
+)
 
 type config struct {
 	addr         string
@@ -102,17 +113,28 @@ func run() error {
 	defer db.Close()
 	m.RegisterPool(db)
 
-	svc, err := shortener.New(store.New(db), enc, cfg.baseURL)
-	if err != nil {
-		return err
-	}
-
 	redisOpts, err := redis.ParseURL(cfg.redisURL)
 	if err != nil {
 		return err
 	}
+	redisOpts.DialTimeout = redisDialTimeout
+	redisOpts.ReadTimeout = redisIOTimeout
+	redisOpts.WriteTimeout = redisIOTimeout
+	redisOpts.MaxRetries = -1 // no retries: fall back to Postgres instead
 	rdb := redis.NewClient(redisOpts)
 	defer rdb.Close()
+
+	svc, err := shortener.New(store.New(db), enc, cfg.baseURL,
+		shortener.WithCache(cache.New(rdb)),
+		shortener.WithCacheObserver(m.CacheResult),
+	)
+	if err != nil {
+		return err
+	}
+	if err := svc.RefreshMaxID(ctx); err != nil {
+		return err
+	}
+	go refreshMaxID(ctx, svc)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", healthHandler(db, rdb))
@@ -141,6 +163,22 @@ func run() error {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	return srv.Shutdown(shutdownCtx)
+}
+
+// refreshMaxID rereads the largest link ID every maxIDRefresh until ctx ends.
+func refreshMaxID(ctx context.Context, svc *shortener.Service) {
+	t := time.NewTicker(maxIDRefresh)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			if err := svc.RefreshMaxID(ctx); err != nil {
+				slog.Warn("refresh max id", "err", err)
+			}
+		}
+	}
 }
 
 // healthHandler reports whether Postgres and Redis are reachable.
