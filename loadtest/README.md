@@ -4,7 +4,8 @@ k6 scripts that measure the service against the SLO in ADR 0002. ADR 0023 explai
 
 | Path | Contents |
 |---|---|
-| `baseline.js` | Stepped test: 500, 1,000, 2,000, 3,000, 4,000, then 5,000 req/s |
+| `baseline.js` | Stepped test: 500, 1,000, 2,000, 3,000, 4,000, then 5,000 req/s by default |
+| `abuse.js` | One attacker IP sends 2,000 redirects/s and 50 creates/s for 60 seconds |
 | `data/codes.txt` | Codes written by `cmd/seed`. Git ignores this folder because the codes depend on your local key. |
 
 ## How `baseline.js` sends traffic
@@ -29,6 +30,21 @@ k6 scripts that measure the service against the SLO in ADR 0002. ADR 0023 explai
 5. Write the results to the Notion results page right away. The `record-results` rule lists the fields.
 
 The full run takes about 7 minutes.
+
+## Run the abuse test
+
+`abuse.js` needs the rate limiter to see k6 as a normal client, so the allowlist must be empty.
+
+1. Restart the app with an empty allowlist:
+
+	```bash
+	RATE_LIMIT_ALLOWLIST= docker compose up -d --wait app
+	```
+
+2. Run `k6 run loadtest/abuse.js`.
+3. Check that `redirect_limited` is above 90% and `create_limited` is above 99%. On the dashboard, Postgres inserts per second should stay near zero.
+
+For `baseline.js`, the k6 address must be on the allowlist, or the limiter blocks the test. With OrbStack, requests from the Mac reach the container from the Docker network gateway. Find that address on the dashboard's rate limiter panel, or in the app's logs, and put it in `RATE_LIMIT_ALLOWLIST` in `.env`.
 
 ## Settings
 
