@@ -12,10 +12,10 @@ A URL shortener in Go, backed by Postgres and a Redis cache, built to handle 5,0
 | 2. Short-code encoder, built test-first | Done |
 | 3. Migration, create, and redirect, with no cache | Done |
 | 4. Prometheus metrics and a Grafana dashboard | Done |
-| 5. Baseline load test without the cache | Next |
-| 6. Redis cache: cache-aside, negative caching, singleflight | Planned |
-| 7. Rate limiting | Planned |
-| 8. Final load tests and results | Planned |
+| 5. Baseline load test without the cache | Done |
+| 6. Redis cache: cache-aside, negative caching, singleflight | Done |
+| 7. Rate limiting | Done |
+| 8. Final load tests: 5 minutes at 5,000 req/s, and Redis stopped | Done |
 
 Measured results live in a Notion page, not in this repo.
 

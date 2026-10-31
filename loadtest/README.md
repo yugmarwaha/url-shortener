@@ -31,6 +31,16 @@ k6 scripts that measure the service against the SLO in ADR 0002. ADR 0023 explai
 
 The full run takes about 7 minutes.
 
+## Run the SLO test
+
+The SLO in ADR 0002 asks for 5,000 req/s held for 5 minutes. With k6's address on the allowlist, run:
+
+```bash
+STEPS=5000 HOLD_S=300 k6 run loadtest/baseline.js
+```
+
+To test the fallback with Redis down, run `docker compose stop redis` first and `docker compose start redis` after. Use `HOLD_S=120` to keep the run short.
+
 ## Run the abuse test
 
 `abuse.js` needs the rate limiter to see k6 as a normal client, so the allowlist must be empty.
