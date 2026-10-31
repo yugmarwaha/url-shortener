@@ -35,5 +35,7 @@ Config files that Compose mounts into the Prometheus and Grafana containers.
 | Pool waits per second | `db_pool_empty_acquire_total` | Should stay at 0 under steady load |
 | App CPU | `process_cpu_seconds_total` | 1.0 is one full core |
 | Goroutines and memory | `go_goroutines`, `process_resident_memory_bytes` | Steady growth means a leak |
+| Cache results per second | `cache_requests_total` | `miss` and `error` should be small next to `hit` |
+| Cache hit ratio | `cache_requests_total` | Share of cache reads that Redis answered |
 
 Grafana runs with anonymous admin access and no login form. That is safe only on your own machine.

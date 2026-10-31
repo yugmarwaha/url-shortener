@@ -40,6 +40,12 @@ panel("App CPU", "CPU cores the app process uses. 1.0 means one full core.",
       [(f'rate(process_cpu_seconds_total{{job="shortener"}}{R})', "cores")], "short", 0, 32)
 panel("Goroutines and memory", "Goroutines are Go's lightweight threads. Memory is the process's resident memory.",
       [("go_goroutines", "goroutines"), ('process_resident_memory_bytes{job="shortener"} / 1e6', "memory (MB)")], "short", 12, 32)
+panel("Cache results per second", "Every redirect lookup: hit, negative_hit (cached not-found), miss (went to Postgres), error (Redis failed), above_max_id (rejected before any lookup).",
+      [(f'sum by (result) (rate(cache_requests_total{R}))', "{{result}}")], "reqps", 0, 40)
+panel("Cache hit ratio", "Share of cache reads answered by Redis: hits and negative hits over all reads. above_max_id is not a cache read.",
+      [(f'sum(rate(cache_requests_total{{result=~"hit|negative_hit"}}{R})) / sum(rate(cache_requests_total{{result!="above_max_id"}}{R}))', "hit ratio")], "percentunit", 12, 40)
+panels[-1]["fieldConfig"]["defaults"]["min"] = 0
+panels[-1]["fieldConfig"]["defaults"]["max"] = 1
 dash = {"uid": "shortener", "title": "URL shortener", "schemaVersion": 39, "version": 1, "editable": True,
         "refresh": "5s", "time": {"from": "now-15m", "to": "now"}, "timezone": "browser", "tags": ["shortener"], "panels": panels}
 json.dump(dash, open(sys.argv[1], "w"), indent=2); open(sys.argv[1], "a").write("\n")

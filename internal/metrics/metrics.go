@@ -29,6 +29,7 @@ type Metrics struct {
 	requests        *prometheus.CounterVec
 	requestDuration *prometheus.HistogramVec
 	queryDuration   *prometheus.HistogramVec
+	cacheResults    *prometheus.CounterVec
 }
 
 // New returns Metrics with Go runtime and process collectors registered.
@@ -49,11 +50,16 @@ func New() *Metrics {
 			Help:    "Postgres query latency by SQL command.",
 			Buckets: latencyBuckets,
 		}, []string{"op"}),
+		cacheResults: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "cache_requests_total",
+			Help: "Redirect lookups by outcome: hit, negative_hit, miss, error, or above_max_id.",
+		}, []string{"result"}),
 	}
 	m.registry.MustRegister(
 		m.requests,
 		m.requestDuration,
 		m.queryDuration,
+		m.cacheResults,
 		collectors.NewGoCollector(),
 		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
 	)
@@ -94,6 +100,12 @@ func (r *statusRecorder) WriteHeader(status int) {
 }
 
 func (r *statusRecorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
+
+// CacheResult counts one redirect lookup outcome. Pass it to
+// shortener.WithCacheObserver.
+func (m *Metrics) CacheResult(result string) {
+	m.cacheResults.WithLabelValues(result).Inc()
+}
 
 // QueryTracer returns a pgx tracer that times every query. Set it on
 // pgxpool.Config.ConnConfig.Tracer before the pool opens.
