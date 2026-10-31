@@ -23,3 +23,5 @@ Each file records one design decision: the context, the choice, the alternatives
 | [0017](0017-connection-pool.md) | Postgres connection pool of 20 |
 | [0018](0018-config.md) | Config from environment variables |
 | [0019](0019-encoder-parameters.md) | Encoder parameters |
+| [0020](0020-migrate-on-startup.md) | Apply migrations when the app starts |
+| [0021](0021-fake-store-in-service-tests.md) | In-memory store only in service unit tests |
