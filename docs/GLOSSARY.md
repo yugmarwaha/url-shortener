@@ -11,6 +11,15 @@ Every term used in this project's design, in plain words. Grouped by topic.
 - **Read:write ratio**: how many reads (redirects) happen per write (new short link). We assume 100:1.
 - **Load test**: sending a lot of fake traffic on purpose to see where the service slows down or breaks.
 - **k6**: the tool that sends that fake traffic and reports latency and errors.
+- **Open model (arrival rate)**: the load test starts N requests every second whether or not earlier ones finished, like real users who don't wait for each other.
+- **Closed model (virtual users)**: a fixed number of fake users who each wait for a response before sending again. If the server slows, they send less.
+- **Coordinated omission**: the error a closed model makes. The test eases off exactly when the server struggles, so latency looks better than real users would see it.
+- **VU (virtual user)**: one k6 worker that sends requests. In an open model, k6 adds VUs when responses are slow so it can keep the rate.
+- **Dropped iterations**: requests k6 wanted to send but couldn't, because all its VUs were busy waiting. A sign the server can't keep up.
+- **Saturation**: the point where a resource (CPU, connections, disk) is fully used and extra load turns into waiting.
+- **Zipf (power-law) pattern**: link number i gets clicks in proportion to 1/i. Link 1 gets twice the clicks of link 2 and ten times those of link 10.
+- **Seeding**: filling the database with test data before a test.
+- **Port forwarding**: OrbStack passing traffic from a port on your Mac into a container. It adds a little latency and CPU.
 - **Bottleneck**: the slowest part of the system, the one that limits everything else.
 - **Little's Law**: requests in progress = requests per second × seconds per request. 200 queries/s × 0.002 s each = 0.4 queries running at any moment. We use it to size the connection pool.
 
