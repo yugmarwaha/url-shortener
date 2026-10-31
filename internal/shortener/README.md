@@ -1,15 +1,20 @@
 # internal/shortener
 
-The core of the service. It validates URLs, saves them through a `Store`, and turns IDs into codes with `shortcode`. It knows nothing about HTTP.
+The core of the service. It validates URLs, saves them through a `Store`, turns IDs into codes with `shortcode`, and decides when to use a `Cache`. It knows nothing about HTTP or Redis.
 
 ## API
 
 | Name | What it does |
 |---|---|
-| `New(store, encoder, baseURL)` | Returns a `Service`. `baseURL` starts every short link. |
+| `New(store, encoder, baseURL, opts...)` | Returns a `Service`. `baseURL` starts every short link. |
+| `WithCache(c)` | Option: read through `c` in `Resolve`. |
+| `WithCacheObserver(f)` | Option: call `f` with the outcome of every `Resolve` lookup. |
+| `(*Service).RefreshMaxID(ctx)` | Rereads the largest link ID from the store. Call it at startup and every second. |
 | `(*Service).Shorten(ctx, longURL)` | Validates, saves, and returns a `Link` with `Code` and `ShortURL`. |
 | `(*Service).Resolve(ctx, code)` | Returns the long URL, or `ErrNotFound`. |
-| `Store` | The interface the service needs: `Create` and `Get`. `store.Store` implements it. |
+| `Store` | The interface the service needs: `Create`, `Get`, and `MaxID`. `store.Store` implements it. |
+| `Cache`, `CacheEntry`, `ErrCacheMiss` | The cache interface. `internal/cache` implements it with Redis. |
+| `CacheHit`, `CacheNegativeHit`, `CacheMiss`, `CacheError`, `AboveMaxID` | The outcome names passed to the observer. |
 | `ErrInvalidURL` | Validation failed. The wrapped message says why. |
 | `ErrNotFound` | The code is malformed or no link has its ID. |
 
@@ -24,8 +29,13 @@ The core of the service. It validates URLs, saves them through a `Store`, and tu
 
 `Shorten` never fetches the URL.
 
+## How `Resolve` finds a link
+
+1. Decode the code to an ID. A malformed code returns `ErrNotFound`.
+2. If the ID is above the largest known ID, return `ErrNotFound`. Nothing is read or cached.
+3. Read the cache. A hit returns the URL. A cached "not found" returns `ErrNotFound`. A Redis error is logged and skipped.
+4. Read Postgres through `singleflight`, so concurrent misses for one ID share one query. Cache the answer: the URL for 24 hours, or "not found" for 60 seconds.
+
 ## Tests
 
-`shortener_test.go` uses `memStore`, an in-memory store, because these tests check validation, not the database (ADR 0021).
-
-The Redis cache will be added inside `Resolve` in milestone 6, so callers do not change.
+`shortener_test.go` uses `memStore`, an in-memory store, because these tests check validation, not the database (ADR 0021). The cache behavior is tested against real Redis and Postgres in `internal/cache`.

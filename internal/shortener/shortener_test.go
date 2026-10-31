@@ -19,6 +19,10 @@ func (m *memStore) Create(_ context.Context, u string) (uint64, error) {
 	return uint64(len(m.urls)), nil
 }
 
+func (m *memStore) MaxID(context.Context) (uint64, error) {
+	return uint64(len(m.urls)), nil
+}
+
 func (m *memStore) Get(_ context.Context, id uint64) (string, error) {
 	if id == 0 || id > uint64(len(m.urls)) {
 		return "", store.ErrNotFound
