@@ -1,0 +1,98 @@
+# URL shortener
+
+A URL shortener in Go, backed by Postgres and a Redis cache, built to handle 5,000 requests per second with p99 redirect latency under 50 ms (ADR 0002). It is a learning project about caching, ID generation, and capacity math.
+
+`POST /shorten` turns a long URL into a 7-character code. `GET /{code}` sends the browser to the long URL with a 302 redirect.
+
+## Status
+
+| Milestone | State |
+|---|---|
+| 1. Skeleton: Go module, Compose with Postgres and Redis, `/health` | Done |
+| 2. Short-code encoder, built test-first | Done |
+| 3. Migration, create, and redirect, with no cache | Done |
+| 4. Prometheus metrics and a Grafana dashboard | Next |
+| 5. Baseline load test without the cache | Planned |
+| 6. Redis cache: cache-aside, negative caching, singleflight | Planned |
+| 7. Rate limiting | Planned |
+| 8. Final load tests and results | Planned |
+
+Measured results live in a Notion page, not in this repo.
+
+## Run it
+
+You need OrbStack (or Docker), Go 1.27, and OpenSSL.
+
+1. Create your config file and generate a key:
+
+	```bash
+	cp .env.example .env
+	sed -i '' "s/^SHORTCODE_KEY=$/SHORTCODE_KEY=$(openssl rand -hex 32)/" .env
+	```
+
+2. Start the app, Postgres, and Redis:
+
+	```bash
+	docker compose up -d --build --wait
+	```
+
+3. Shorten a link:
+
+	```bash
+	curl -s -X POST localhost:8080/shorten -d '{"url": "https://example.com"}'
+	```
+
+	You see a response like `{"code":"D8DcGbY","short_url":"http://localhost:8080/D8DcGbY"}`.
+
+4. Open the `short_url` in a browser. It redirects to `https://example.com`.
+
+To stop everything, run `docker compose down`. To also delete the stored links, run `docker compose down -v`.
+
+## Test it
+
+```bash
+go test ./...
+```
+
+The integration tests start their own Postgres containers, so OrbStack must be running.
+
+## API
+
+| Request | Success | Errors |
+|---|---|---|
+| `POST /shorten` with body `{"url": "..."}` | `201 {"code", "short_url"}` | `400` for invalid JSON, an invalid URL, or a body over 4 KB |
+| `GET /{code}` | `302` with `Location` set to the long URL | `404` for an unknown or malformed code |
+| `GET /health` | `200 {"postgres": "ok", "redis": "ok"}` | `503` with the failing dependency's error |
+
+Every error body is `{"error": "..."}`.
+
+## Config
+
+The app reads these environment variables. Compose sets `DATABASE_URL` and `REDIS_URL` itself and reads the rest from `.env`.
+
+| Variable | Required | Default | Meaning |
+|---|---|---|---|
+| `SHORTCODE_KEY` | Yes | None | Secret that scrambles IDs into codes. At least 16 bytes. Never change it once links exist. |
+| `DATABASE_URL` | Yes | None | Postgres connection URL |
+| `REDIS_URL` | Yes | None | Redis connection URL |
+| `BASE_URL` | No | `http://localhost:8080` | Start of every short link |
+| `ADDR` | No | `:8080` | Address the server listens on |
+
+## Repository layout
+
+Each folder has its own `README.md` that lists its files and what they do.
+
+| Path | Contents |
+|---|---|
+| `cmd/server/` | `main.go`: reads config, applies migrations, wires the packages, starts the server |
+| `internal/shortcode/` | Turns IDs into codes and back |
+| `internal/shortener/` | Validates URLs and connects storage to codes |
+| `internal/store/` | Reads and writes the `links` table |
+| `internal/httpapi/` | HTTP handlers for `/shorten` and `/{code}` |
+| `internal/testdb/` | Starts a real Postgres container for tests |
+| `migrations/` | Numbered SQL files that define the schema |
+| `docs/decisions/` | ADRs: one file per design decision |
+| `docs/GLOSSARY.md` | Every technical term, in plain words |
+| `.claude/` | Rules and skills for Claude Code |
+
+A redirect travels through the packages in this order: `httpapi` receives the request, `shortener` decodes the code with `shortcode`, and `store` reads the row.
