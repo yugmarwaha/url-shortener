@@ -1,0 +1,94 @@
+# Glossary
+
+Every term used in this project's design, in plain words. Grouped by topic.
+
+## Measuring performance
+
+- **req/s (requests per second)**: how many requests the service handles each second. Also called throughput.
+- **Latency**: how long one request takes, from sending it to getting the answer.
+- **p99 latency**: sort all request times from fastest to slowest; p99 is the time 99% of requests finish under. "p99 = 50 ms" means only 1 in 100 requests is slower than 50 ms. We use p99, not the average, because the average hides the slow requests users actually notice.
+- **SLO (service level objective)**: the target we promise, for example "p99 under 50 ms, errors under 0.1%". It turns "is it fast enough?" into pass or fail.
+- **Read:write ratio**: how many reads (redirects) happen per write (new short link). We assume 100:1.
+- **Load test**: sending a lot of fake traffic on purpose to see where the service slows down or breaks.
+- **k6**: the tool that sends that fake traffic and reports latency and errors.
+- **Bottleneck**: the slowest part of the system, the one that limits everything else.
+- **Little's Law**: requests in progress = requests per second × seconds per request. 200 queries/s × 0.002 s each = 0.4 queries running at any moment. We use it to size the connection pool.
+
+## Short codes
+
+- **Short code**: the part after the slash, like `k8Fq2Lm` in `http://localhost:8080/k8Fq2Lm`.
+- **Base62**: writing a number using 62 symbols (0–9, a–z, A–Z) instead of 10 digits. Bigger numbers fit in fewer characters. 7 base62 characters can hold about 3.5 trillion values.
+- **Sequence**: a Postgres counter that hands out 1, 2, 3… and never gives the same number twice.
+- **Collision**: two different long URLs ending up with the same short code. Our design makes this impossible.
+- **Enumeration**: guessing every link by counting up (`/1`, `/2`, `/3`…). Plain counters allow it; scrambling prevents it.
+- **Bijection**: a perfect one-to-one shuffle. Every input maps to exactly one output and back, so nothing collides and you can always reverse it.
+- **Feistel network**: a well-known recipe for building that kind of reversible shuffle from a secret key. ID 1 becomes some random-looking number, ID 2 another, never the same.
+- **Encode / decode**: `encode(id)` turns a database ID into a short code; `decode(code)` turns it back.
+
+## HTTP
+
+- **Redirect**: the server answers "go to this other URL instead" and the browser follows it.
+- **301 (Moved Permanently)**: "this moved forever". Browsers may remember it and stop asking our server.
+- **302 (Found)**: "go there for now". The browser asks our server every time.
+- **400 / 404 / 429**: bad request / not found / too many requests (rate limited).
+- **5xx**: server errors. These count against the SLO.
+- **SSRF (server-side request forgery)**: tricking a server into making requests to places it shouldn't, like internal machines. A reason we don't fetch submitted URLs.
+
+## Database
+
+- **Postgres**: the database where links are stored permanently.
+- **Primary key**: the unique ID of each row. Looking a row up by it is the fastest possible query.
+- **Index**: a lookup structure that makes searching a column fast, but slows every insert a little.
+- **Deduplication**: giving the same long URL the same short code every time. We don't do it.
+- **Migration**: a numbered SQL file that changes the database structure, kept in git. Every machine applies the same files in the same order.
+- **Connection pool**: a set of open database connections the app reuses, because opening a new one per request is slow.
+
+## Caching
+
+- **Cache**: a fast copy of data kept in memory so we don't ask the slower database every time.
+- **Redis**: the in-memory store we use as the cache (and for rate limiting).
+- **Cache hit / miss**: the answer was in the cache / it wasn't, so we had to ask Postgres.
+- **Cache hit ratio**: the share of requests answered by the cache. 97% means only 3 in 100 reach Postgres.
+- **Cache-aside**: the app checks the cache first; on a miss it reads the database and saves the answer in the cache for next time.
+- **Write-through**: saving to the cache at the same moment as the database, on every write. We don't do this.
+- **TTL (time to live)**: how long a cache entry lasts before Redis deletes it.
+- **Eviction / LRU**: when the cache is full it must delete something. LRU (least recently used) deletes whatever hasn't been read for the longest time.
+- **Power law**: a few links get most of the clicks, most links get almost none. It's why a small cache covers most traffic.
+- **Stale data**: a cached copy that no longer matches the database. Can't happen in v1 because links never change.
+- **Cache penetration**: requests for codes that don't exist always miss the cache and always hit the database.
+- **Negative caching**: also caching "this doesn't exist", so repeated requests for fake codes stop at the cache.
+- **Cache stampede (thundering herd)**: a popular entry expires and hundreds of requests hit the database at the same moment for the same row.
+- **singleflight**: a Go tool that lets only one of those identical requests query the database while the rest wait and share its answer.
+
+## Rate limiting
+
+- **Rate limiting**: capping how many requests one client can make, to stop abuse.
+- **Token bucket**: each client has a bucket of tokens. Each request spends one token. Tokens refill at a steady rate. Empty bucket = request rejected with 429.
+- **Rate (refill rate)**: how fast tokens come back, for example 10 per minute. This is the long-run average a client can sustain.
+- **Burst (bucket size)**: the most tokens the bucket can hold. It's how many requests a client can send at once after being idle, before the refill rate takes over.
+- **Fixed window / sliding window**: other rate-limit methods that count requests per time window instead of using tokens.
+- **Atomic**: an operation that happens all at once, so two requests can't both read "1 token left" and both spend it.
+- **Lua script**: a small program Redis runs as one atomic step. We use it for check-and-spend.
+- **Allowlist**: IPs that skip the rate limiter. Used so our own load test isn't blocked.
+- **Fail open / fail closed**: when the rate limiter is broken, let everyone through (open) or block everyone (closed).
+
+## Infrastructure and tooling
+
+- **Container**: a packaged program with everything it needs, running isolated from the rest of the Mac.
+- **Docker Compose**: one file that starts all the containers (app, Postgres, Redis…) together.
+- **OrbStack**: the app that runs Docker containers on your Mac.
+- **Prometheus**: collects numbers (metrics) from the app every few seconds.
+- **Grafana**: draws graphs of those numbers.
+- **Metrics**: numbers the app reports about itself, like cache hit ratio or request latency.
+- **Environment variable**: a setting passed to the app from outside the code, like the Feistel key.
+
+## Design and process
+
+- **Tactical vs strategic programming**: doing whatever is fastest now vs spending a little more time for a better design (John Ousterhout).
+- **Deep module**: a part of the code with a small, simple interface that hides a lot of work, like `encode(id)`.
+- **ADR (architecture decision record)**: a short file recording one design decision and why. Ours live in `docs/decisions/`.
+- **Unit test**: tests one small piece of code alone.
+- **Integration test**: tests pieces working together, here against a real Postgres and Redis.
+- **Mock**: a fake stand-in for a real dependency. We avoid them for the database and cache.
+- **testcontainers**: a library that starts real Postgres and Redis containers for tests.
+- **TDD (test-driven development)**: write the test first, watch it fail, then write the code that makes it pass.
