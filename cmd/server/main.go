@@ -138,6 +138,7 @@ func run() error {
 	defer rdb.Close()
 
 	svc, err := shortener.New(store.New(db), enc, cfg.baseURL,
+		shortener.WithReplicas(),
 		shortener.WithCache(cache.New(rdb)),
 		shortener.WithCacheObserver(m.CacheResult),
 	)

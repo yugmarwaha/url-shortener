@@ -31,3 +31,4 @@ Each file records one design decision: the context, the choice, the alternatives
 | [0025](0025-cache-implementation.md) | Cache implementation details |
 | [0026](0026-rate-limiter-implementation.md) | Rate limiter implementation details |
 | [0027](0027-local-limit.md) | Bound requests during Redis outages |
+| [0028](0028-replicas.md) | Check new IDs across replicas |

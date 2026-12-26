@@ -24,3 +24,5 @@ Keys are `link:<id>`. A cached "no link" is the value `-`.
 - with Redis unreachable, `Resolve` still returns the URL from Postgres.
 
 `TestReplicaFill` times simultaneous cold and expired reads on four independent services sharing a database and a Redis client.
+
+`SetNotFound` only sets absent keys. `TestImmediateReplicaRead` covers a delayed negative write and a new link with Redis offline.

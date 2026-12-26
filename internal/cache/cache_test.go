@@ -226,3 +226,35 @@ func TestReplicaFill(t *testing.T) {
 		t.Logf("%s queries=%d wall=%v", phase, f.store.gets.Load(), time.Since(start))
 	}
 }
+
+func TestImmediateReplicaRead(t *testing.T) {
+	ctx := context.Background()
+	rdb := testdb.NewRedis(t)
+	f := newFixture(t, rdb)
+	c := cache.New(rdb)
+	instance := func() *shortener.Service {
+		s, err := shortener.New(f.store, f.enc, "http://sho.rt", shortener.WithReplicas(), shortener.WithCache(c))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	writer, reader := instance(), instance()
+	for _, id := range []uint64{1, 2} {
+		if id == 2 {
+			rdb.Close()
+		}
+		link, err := writer.Shorten(ctx, "https://example.com/new")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if id == 1 {
+			if err := c.SetNotFound(ctx, id); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got, err := reader.Resolve(ctx, link.Code); err != nil || got != "https://example.com/new" {
+			t.Fatalf("id %d got %q %v", id, got, err)
+		}
+	}
+}

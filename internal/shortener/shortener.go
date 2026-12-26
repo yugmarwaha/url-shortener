@@ -72,14 +72,20 @@ type Service struct {
 	encoder *shortcode.Encoder
 	baseURL *url.URL
 
-	cache   Cache
-	observe func(result string)
-	lookups singleflight.Group
-	maxID   atomic.Uint64
+	replicas bool
+	cache    Cache
+	observe  func(result string)
+	lookups  singleflight.Group
+	maxID    atomic.Uint64
 }
 
 // Option configures a Service.
 type Option func(*Service)
+
+// WithReplicas checks for newer committed links and publishes new URLs.
+func WithReplicas() Option {
+	return func(s *Service) { s.replicas = true }
+}
 
 // WithCache makes Resolve read through c.
 func WithCache(c Cache) Option {
@@ -107,7 +113,7 @@ func New(st Store, enc *shortcode.Encoder, baseURL string, opts ...Option) (*Ser
 }
 
 // RefreshMaxID reads the largest link ID from the store. Resolve rejects any
-// ID above it without a cache or database lookup (ADR 0008). Run it on a short
+// ID above it after a fresh check in replica mode (ADR 0028). Run it on a short
 // interval so links created by other instances become visible.
 func (s *Service) RefreshMaxID(ctx context.Context) error {
 	id, err := s.store.MaxID(ctx)
@@ -143,6 +149,11 @@ func (s *Service) Shorten(ctx context.Context, longURL string) (Link, error) {
 		return Link{}, err
 	}
 	s.raiseMaxID(id)
+	if s.replicas && s.cache != nil {
+		if err := s.cache.Set(ctx, id, longURL); err != nil {
+			s.observe(CacheError)
+		}
+	}
 	code, err := s.encoder.Encode(id)
 	if err != nil {
 		return Link{}, err
@@ -162,6 +173,12 @@ func (s *Service) Resolve(ctx context.Context, code string) (string, error) {
 	}
 	// Random or guessed codes decode to IDs far above any real one. Not
 	// cached: the ID may exist on another instance within a refresh interval.
+	if id > s.maxID.Load() && s.replicas {
+		// Sequences can skip IDs. Guessing a fixed lookahead would lose links.
+		if err := s.RefreshMaxID(ctx); err != nil {
+			return "", err
+		}
+	}
 	if id > s.maxID.Load() {
 		s.observe(AboveMaxID)
 		return "", ErrNotFound

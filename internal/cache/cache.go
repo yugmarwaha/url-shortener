@@ -59,5 +59,6 @@ func (c *Redis) Set(ctx context.Context, id uint64, longURL string) error {
 
 // SetNotFound caches that id has no link, for NotFoundTTL.
 func (c *Redis) SetNotFound(ctx context.Context, id uint64) error {
-	return c.rdb.Set(ctx, key(id), notFoundValue, NotFoundTTL).Err()
+	// A concurrent insert may already have published its URL.
+	return c.rdb.SetNX(ctx, key(id), notFoundValue, NotFoundTTL).Err()
 }
