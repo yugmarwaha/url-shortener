@@ -145,3 +145,5 @@ Every term used in this project's design, in plain words. Grouped by topic.
 - **TDD (test-driven development)**: write the test first, watch it fail, then write the code that makes it pass.
 
 **Circuit breaker.** After a dependency fails, the app skips calls for a short time before trying again.
+
+**Lease.** A temporary claim that expires even when its owner crashes.

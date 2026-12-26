@@ -62,3 +62,44 @@ func (c *Redis) SetNotFound(ctx context.Context, id uint64) error {
 	// A concurrent insert may already have published its URL.
 	return c.rdb.SetNX(ctx, key(id), notFoundValue, NotFoundTTL).Err()
 }
+
+// An expired owner must never release a newer owner's lease. Let Redis
+// expire it. Checking the value and claiming the fill take one round trip.
+var claim = redis.NewScript(`
+local value = redis.call('GET', KEYS[1])
+if value then return value end
+if redis.call('SET', KEYS[2], '1', 'NX', 'PX', 50) then return '' end
+return false
+`)
+
+// AwaitFill returns ErrCacheMiss to the first loader or after a bounded wait.
+func (c *Redis) AwaitFill(ctx context.Context, id uint64) (shortener.CacheEntry, error) {
+	ctx, cancel := context.WithTimeout(ctx, 35*time.Millisecond)
+	defer cancel()
+	k := key(id)
+	v, err := claim.Run(ctx, c.rdb, []string{k, "fill:" + k}).Text()
+	if err == nil {
+		if v == "" {
+			return shortener.CacheEntry{}, shortener.ErrCacheMiss
+		}
+		if v == notFoundValue {
+			return shortener.CacheEntry{NotFound: true}, nil
+		}
+		return shortener.CacheEntry{URL: v}, nil
+	}
+	if !errors.Is(err, redis.Nil) {
+		return shortener.CacheEntry{}, err
+	}
+	for _, delay := range []time.Duration{1, 2, 4, 4, 4, 4, 4, 4, 4} {
+		select {
+		case <-ctx.Done():
+			return shortener.CacheEntry{}, shortener.ErrCacheMiss
+		case <-time.After(delay * time.Millisecond):
+		}
+		entry, err := c.Get(ctx, id)
+		if !errors.Is(err, shortener.ErrCacheMiss) {
+			return entry, err
+		}
+	}
+	return shortener.CacheEntry{}, shortener.ErrCacheMiss
+}

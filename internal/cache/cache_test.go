@@ -196,7 +196,7 @@ func TestReplicaFill(t *testing.T) {
 	f.store.delay = 10 * time.Millisecond
 	var replicas []*shortener.Service
 	for range 4 {
-		s, err := shortener.New(f.store, f.enc, "http://sho.rt", shortener.WithCache(cache.New(rdb)))
+		s, err := shortener.New(f.store, f.enc, "http://sho.rt", shortener.WithReplicas(), shortener.WithCache(cache.New(rdb)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -210,7 +210,7 @@ func TestReplicaFill(t *testing.T) {
 			if !rdb.PExpire(ctx, "link:1", time.Millisecond).Val() {
 				t.Fatal("missing hot key")
 			}
-			time.Sleep(5 * time.Millisecond)
+			time.Sleep(60 * time.Millisecond)
 		}
 		f.store.gets.Store(0)
 		start := time.Now()
@@ -223,6 +223,9 @@ func TestReplicaFill(t *testing.T) {
 			})
 		}
 		wg.Wait()
+		if f.store.gets.Load() != 1 {
+			t.Errorf("expected one query, got %d", f.store.gets.Load())
+		}
 		t.Logf("%s queries=%d wall=%v", phase, f.store.gets.Load(), time.Since(start))
 	}
 }
@@ -255,6 +258,17 @@ func TestImmediateReplicaRead(t *testing.T) {
 		}
 		if got, err := reader.Resolve(ctx, link.Code); err != nil || got != "https://example.com/new" {
 			t.Fatalf("id %d got %q %v", id, got, err)
+		}
+	}
+}
+
+func TestAbandonedFill(t *testing.T) {
+	c := cache.New(testdb.NewRedis(t))
+	for range 2 {
+		start := time.Now()
+		_, err := c.AwaitFill(context.Background(), 7)
+		if !errors.Is(err, shortener.ErrCacheMiss) || time.Since(start) > time.Second {
+			t.Fatalf("unbounded or failed fill: %v", err)
 		}
 	}
 }

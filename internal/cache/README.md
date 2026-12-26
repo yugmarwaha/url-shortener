@@ -26,3 +26,5 @@ Keys are `link:<id>`. A cached "no link" is the value `-`.
 `TestReplicaFill` times simultaneous cold and expired reads on four independent services sharing a database and a Redis client.
 
 `SetNotFound` only sets absent keys. `TestImmediateReplicaRead` covers a delayed negative write and a new link with Redis offline.
+
+`AwaitFill(ctx, id)` claims a 50 ms lease or waits up to 35 ms for a peer (ADR 0030). `TestAbandonedFill` checks fallback if the owner disappears.

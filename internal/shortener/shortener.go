@@ -52,6 +52,11 @@ type Cache interface {
 	SetNotFound(ctx context.Context, id uint64) error
 }
 
+// FillCoordinator lets a process wait briefly for another replica's read.
+type FillCoordinator interface {
+	AwaitFill(context.Context, uint64) (CacheEntry, error)
+}
+
 // Cache results passed to the observer set by WithCacheObserver.
 const (
 	CacheHit         = "hit"
@@ -183,6 +188,7 @@ func (s *Service) Resolve(ctx context.Context, code string) (string, error) {
 		return "", ErrNotFound
 	}
 
+	miss := false
 	if s.cache != nil {
 		entry, err := s.cache.Get(ctx, id)
 		switch {
@@ -193,6 +199,7 @@ func (s *Service) Resolve(ctx context.Context, code string) (string, error) {
 			s.observe(CacheHit)
 			return entry.URL, nil
 		case errors.Is(err, ErrCacheMiss):
+			miss = true
 			s.observe(CacheMiss)
 		default:
 			s.observe(CacheError)
@@ -202,6 +209,18 @@ func (s *Service) Resolve(ctx context.Context, code string) (string, error) {
 	v, err, _ := s.lookups.Do(strconv.FormatUint(id, 10), func() (any, error) {
 		lctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), lookupTimeout)
 		defer cancel()
+		if coordinator, ok := s.cache.(FillCoordinator); ok && miss && s.replicas {
+			entry, err := coordinator.AwaitFill(lctx, id)
+			if err == nil {
+				if entry.NotFound {
+					return "", ErrNotFound
+				}
+				return entry.URL, nil
+			}
+			if !errors.Is(err, ErrCacheMiss) {
+				s.observe(CacheError)
+			}
+		}
 		return s.lookup(lctx, id)
 	})
 	if err != nil {

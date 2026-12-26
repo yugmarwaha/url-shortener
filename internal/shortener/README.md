@@ -41,3 +41,5 @@ The core of the service. It validates URLs, saves them through a `Store`, turns 
 `shortener_test.go` uses `memStore`, an in-memory store, because these tests check validation, not the database (ADR 0021). The cache behavior is tested against real Redis and Postgres in `internal/cache`.
 
 `WithReplicas()` publishes creates and rechecks the maximum on higher IDs before step 2 (ADR 0028).
+
+`FillCoordinator.AwaitFill` lets a local singleflight leader wait briefly for a peer on a cache miss with `WithReplicas`. Cache errors bypass coordination.
