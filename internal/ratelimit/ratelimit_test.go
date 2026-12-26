@@ -170,3 +170,40 @@ func TestLocalFallbackBoundsBurst(t *testing.T) {
 		t.Fatalf("%v %v", w, results)
 	}
 }
+
+func TestConcurrentFallback(t *testing.T) {
+	rdb := redis.NewClient(&redis.Options{Addr: "127.0.0.1:1"})
+	rdb.Close()
+	rule := ratelimit.Rule{Rate: .01, Burst: 10}
+	allow, err := ratelimit.ParseAllowlist("127.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	limiter := ratelimit.New(rdb, map[string]ratelimit.Rule{"read": rule, "write": rule}, allow, nil).WithLocalFallback()
+	read := limiter.Wrap("read", ok)
+	var accepted atomic.Int64
+	var wg sync.WaitGroup
+	for range 100 {
+		wg.Go(func() {
+			switch code := send(read, "10.0.0.1").Code; code {
+			case 200:
+				accepted.Add(1)
+			case 429:
+			default:
+				t.Errorf("unexpected status %d", code)
+			}
+		})
+	}
+	wg.Wait()
+	if accepted.Load() != 10 {
+		t.Fatalf("accepted %d, want 10", accepted.Load())
+	}
+	if send(limiter.Wrap("write", ok), "10.0.0.1").Code != 200 {
+		t.Fatal("quotas leaked across routes")
+	}
+	for range 12 {
+		if send(read, "127.0.0.1").Code != 200 {
+			t.Fatal("allowlist lost during outage")
+		}
+	}
+}

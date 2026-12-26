@@ -28,3 +28,5 @@ Each bucket key expires after `ceil(Burst / Rate) + 1` seconds of no use. By the
 `ratelimit_test.go` runs against a real Redis container. It checks the burst, refill timing, separate buckets per IP, the allowlist, fail-open with Redis down, and that 100 concurrent requests against a bucket of 10 let exactly 10 through.
 
 The server calls `WithLocalFallback()` before registering handlers. On Redis errors, `FallbackAllowed` and `FallbackLimited` report the local decision. `TestLocalFallbackBoundsBurst` checks the burst and retry header. See ADR 0027.
+
+`TestConcurrentFallback` checks 100 concurrent requests, separate route quotas and the allowlist with Redis offline.
