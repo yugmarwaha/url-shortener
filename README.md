@@ -116,3 +116,5 @@ A redirect travels through the packages in this order: `ratelimit` checks the cl
 During Redis outages the server applies each rate limit per process. Peers can share a bucket (ADR 0027).
 
 For multiple instances, see [server setup](cmd/server/README.md) and [replica tests](loadtest/README.md).
+
+[Failure runbook](deploy/RUNBOOK.md) covers the five local Prometheus alerts.

@@ -1,0 +1,34 @@
+groups:
+  - name: shortener
+    interval: 15s
+    rules:
+      - alert: ShortenerUnavailable
+        expr: up{job="shortener"} == 0
+        for: 1m
+        annotations:
+          summary: Check the app process and scrape path
+      - alert: RedirectErrors
+        expr: |
+          sum(rate(http_requests_total{job="shortener",route="GET /{code}",status=~"5.."}[2m]))
+          / sum(rate(http_requests_total{job="shortener",route="GET /{code}"}[2m])) >= 0.001
+        for: 1m
+        annotations:
+          summary: Check redirect errors and Postgres health
+      - alert: SlowRedirects
+        expr: |
+          histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket{job="shortener",route="GET /{code}"}[2m]))) >= 0.05
+        for: 1m
+        annotations:
+          summary: Check redirect latency and pool waits
+      - alert: RedisFallback
+        expr: |
+          sum(rate(cache_requests_total{job="shortener",result="error"}[1m])) > 0
+          or sum(rate(rate_limit_decisions_total{job="shortener",result=~"fallback_.*"}[1m])) > 0
+        for: 30s
+        annotations:
+          summary: Check Redis and local quota use
+      - alert: PoolPressure
+        expr: db_pool_acquired_conns{job="shortener"} / db_pool_max_conns{job="shortener"} >= 0.9
+        for: 1m
+        annotations:
+          summary: Check Postgres saturation before adding replicas

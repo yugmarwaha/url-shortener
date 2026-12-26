@@ -40,14 +40,19 @@ panel("App CPU", "CPU cores the app process uses. 1.0 means one full core.",
       [(f'rate(process_cpu_seconds_total{{job="shortener"}}{R})', "cores")], "short", 0, 32)
 panel("Goroutines and memory", "Goroutines are Go's lightweight threads. Memory is the process's resident memory.",
       [("go_goroutines", "goroutines"), ('process_resident_memory_bytes{job="shortener"} / 1e6', "memory (MB)")], "short", 12, 32)
-panel("Cache results per second", "Every redirect lookup: hit, negative_hit (cached not-found), miss (went to Postgres), error (Redis failed), above_max_id (rejected before any lookup).",
+panel("Cache results per second", "Every redirect lookup: hit, negative_hit (cached not-found), local_hit (in memory), miss (may wait for a peer), error (Redis failed), above_max_id (rejected before any lookup).",
       [(f'sum by (result) (rate(cache_requests_total{R}))', "{{result}}")], "reqps", 0, 40)
-panel("Cache hit ratio", "Share of cache reads answered by Redis: hits and negative hits over all reads. above_max_id is not a cache read.",
-      [(f'sum(rate(cache_requests_total{{result=~"hit|negative_hit"}}{R})) / sum(rate(cache_requests_total{{result!="above_max_id"}}{R}))', "hit ratio")], "percentunit", 12, 40)
+panel("Cache hit ratio", "Share of redirect requests answered locally or by Redis. Includes cached negatives.",
+      [(f'sum(rate(cache_requests_total{{result=~"local_hit|hit|negative_hit"}}{R})) / sum(rate(http_requests_total{{route="GET /{{code}}"}}{R}))', "hit ratio")], "percentunit", 12, 40)
 panels[-1]["fieldConfig"]["defaults"]["min"] = 0
 panels[-1]["fieldConfig"]["defaults"]["max"] = 1
-panel("Rate limiter decisions per second", "allowed and limited are checked against Redis. allowlisted skip the check. error means Redis failed and the request went through (fail open).",
+panel("Rate limiter decisions per second", "allowed and limited are checked against Redis. allowlisted skip the check. fallback_allowed and fallback_limited use local quotas.",
       [(f'sum by (route, result) (rate(rate_limit_decisions_total{R}))', "{{route}} {{result}}")], "reqps", 0, 48, w=24)
+panel("Pool use by replica", "Sustained use above 90% can delay queries.",
+      [('db_pool_acquired_conns / db_pool_max_conns', "{{instance}}")], "percentunit", 0, 56, thresholds=0.9)
+panel("Redis failures and local decisions", "Cache errors include writes. Fallback decisions count requests using local quotas.",
+      [(f'sum by (instance) (rate(cache_requests_total{{result="error"}}{R}))', "errors {{instance}}"),
+       (f'sum by (instance) (rate(rate_limit_decisions_total{{result=~"fallback_.*"}}{R}))', "local decisions {{instance}}")], "reqps", 12, 56)
 dash = {"uid": "shortener", "title": "URL shortener", "schemaVersion": 39, "version": 1, "editable": True,
         "refresh": "5s", "time": {"from": "now-15m", "to": "now"}, "timezone": "browser", "tags": ["shortener"], "panels": panels}
 json.dump(dash, open(sys.argv[1], "w"), indent=2); open(sys.argv[1], "a").write("\n")

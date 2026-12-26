@@ -1,0 +1,81 @@
+rule_files: [alerts.yml]
+evaluation_interval: 15s
+tests:
+  - interval: 15s
+    input_series:
+      - series: 'up{job="shortener",instance="one"}'
+        values: '0x12 1x12'
+      - series: 'http_requests_total{job="shortener",route="GET /{code}",status="500"}'
+        values: '0+1x12 12x12'
+      - series: 'http_requests_total{job="shortener",route="GET /{code}",status="302"}'
+        values: '0+999x24'
+      - series: 'http_request_duration_seconds_bucket{job="shortener",route="GET /{code}",le="0.05"}'
+        values: '0+90x12 1180+100x11'
+      - series: 'http_request_duration_seconds_bucket{job="shortener",route="GET /{code}",le="0.1"}'
+        values: '0+100x24'
+      - series: 'http_request_duration_seconds_bucket{job="shortener",route="GET /{code}",le="+Inf"}'
+        values: '0+100x24'
+      - series: 'rate_limit_decisions_total{job="shortener",result="fallback_limited"}'
+        values: '0+1x12 12x12'
+      - series: 'db_pool_acquired_conns{job="shortener",instance="one"}'
+        values: '18x12 0x12'
+      - series: 'db_pool_max_conns{job="shortener",instance="one"}'
+        values: '20x24'
+    alert_rule_test:
+      - alertname: ShortenerUnavailable
+        eval_time: 15s
+        exp_alerts: []
+      - alertname: ShortenerUnavailable
+        eval_time: 3m
+        exp_alerts:
+          - exp_annotations:
+              summary: Check the app process and scrape path
+            exp_labels: {job: shortener, instance: one}
+      - alertname: ShortenerUnavailable
+        eval_time: 6m
+        exp_alerts: []
+      - alertname: RedirectErrors
+        eval_time: 15s
+        exp_alerts: []
+      - alertname: RedirectErrors
+        eval_time: 3m
+        exp_alerts:
+          - exp_annotations:
+              summary: Check redirect errors and Postgres health
+      - alertname: RedirectErrors
+        eval_time: 6m
+        exp_alerts: []
+      - alertname: SlowRedirects
+        eval_time: 15s
+        exp_alerts: []
+      - alertname: SlowRedirects
+        eval_time: 3m
+        exp_alerts:
+          - exp_annotations:
+              summary: Check redirect latency and pool waits
+      - alertname: SlowRedirects
+        eval_time: 6m
+        exp_alerts: []
+      - alertname: RedisFallback
+        eval_time: 15s
+        exp_alerts: []
+      - alertname: RedisFallback
+        eval_time: 3m
+        exp_alerts:
+          - exp_annotations:
+              summary: Check Redis and local quota use
+      - alertname: RedisFallback
+        eval_time: 6m
+        exp_alerts: []
+      - alertname: PoolPressure
+        eval_time: 15s
+        exp_alerts: []
+      - alertname: PoolPressure
+        eval_time: 3m
+        exp_alerts:
+          - exp_annotations:
+              summary: Check Postgres saturation before adding replicas
+            exp_labels: {job: shortener, instance: one}
+      - alertname: PoolPressure
+        eval_time: 6m
+        exp_alerts: []

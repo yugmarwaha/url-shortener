@@ -36,7 +36,17 @@ Config files that Compose mounts into the Prometheus and Grafana containers.
 | App CPU | `process_cpu_seconds_total` | 1.0 is one full core |
 | Goroutines and memory | `go_goroutines`, `process_resident_memory_bytes` | Steady growth means a leak |
 | Cache results per second | `cache_requests_total` | `miss` and `error` should be small next to `hit` |
-| Cache hit ratio | `cache_requests_total` | Share of cache reads that Redis answered |
-| Rate limiter decisions per second | `rate_limit_decisions_total` | `limited` rising during an attack, `error` meaning Redis is down |
+| Cache hit ratio | `cache_requests_total` | Share of redirects answered from local or Redis cache |
+| Rate limiter decisions per second | `rate_limit_decisions_total` | `limited` rising during an attack, `fallback_.*` during Redis failures |
 
 Grafana runs with anonymous admin access and no login form. That is safe only on your own machine.
+
+## Check alerts
+
+`prometheus/alerts.yml` defines five alerts. `prometheus/alerts.test.yml` checks pending, firing and recovered states. See [RUNBOOK.md](RUNBOOK.md) for response steps. The dashboard shows pool use and Redis failures by replica.
+
+```sh
+cd deploy/prometheus
+promtool check config prometheus.yml
+promtool test rules alerts.test.yml
+```
