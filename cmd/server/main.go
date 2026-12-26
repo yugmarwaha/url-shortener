@@ -31,8 +31,8 @@ const (
 
 	// Redis must fail fast so a dead cache costs milliseconds, not seconds,
 	// before the request falls back to Postgres (ADR 0009, ADR 0025).
-	redisDialTimeout = 250 * time.Millisecond
-	redisIOTimeout   = 100 * time.Millisecond
+	redisDialTimeout = 20 * time.Millisecond
+	redisIOTimeout   = 20 * time.Millisecond
 
 	// maxIDRefresh is how often the service rereads the largest link ID.
 	maxIDRefresh = time.Second
@@ -131,6 +131,9 @@ func run() error {
 		return err
 	}
 	redisOpts.DialTimeout = redisDialTimeout
+	redisOpts.DialerRetries = 1
+	redisOpts.PoolTimeout = redisIOTimeout
+	redisOpts.Limiter = new(redisBreaker)
 	redisOpts.ReadTimeout = redisIOTimeout
 	redisOpts.WriteTimeout = redisIOTimeout
 	redisOpts.MaxRetries = -1 // no retries: fall back to Postgres instead

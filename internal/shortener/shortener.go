@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/url"
 	"strconv"
 	"strings"
@@ -197,7 +196,6 @@ func (s *Service) Resolve(ctx context.Context, code string) (string, error) {
 			s.observe(CacheMiss)
 		default:
 			s.observe(CacheError)
-			slog.Warn("cache read failed, using postgres", "err", err)
 		}
 	}
 

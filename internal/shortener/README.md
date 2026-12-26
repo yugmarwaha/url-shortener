@@ -33,7 +33,7 @@ The core of the service. It validates URLs, saves them through a `Store`, turns 
 
 1. Decode the code to an ID. A malformed code returns `ErrNotFound`.
 2. If the ID is above the largest known ID, return `ErrNotFound`. Nothing is read or cached.
-3. Read the cache. A hit returns the URL. A cached "not found" returns `ErrNotFound`. A Redis error is logged and skipped.
+3. Read the cache. A hit returns the URL. A cached "not found" returns `ErrNotFound`. A Redis error is counted and skipped.
 4. Read Postgres through `singleflight`, so concurrent misses for one ID share one query. Cache the answer: the URL for 24 hours, or "not found" for 60 seconds.
 
 ## Tests

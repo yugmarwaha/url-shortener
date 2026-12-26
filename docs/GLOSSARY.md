@@ -143,3 +143,5 @@ Every term used in this project's design, in plain words. Grouped by topic.
 - **Body size limit**: the most bytes the server reads from a request. `POST /shorten` stops at 4 KB so nobody can send a huge body to use up memory.
 - **testcontainers**: a library that starts real Postgres and Redis containers for tests.
 - **TDD (test-driven development)**: write the test first, watch it fail, then write the code that makes it pass.
+
+**Circuit breaker.** After a dependency fails, the app skips calls for a short time before trying again.
