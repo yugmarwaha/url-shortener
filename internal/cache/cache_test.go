@@ -182,3 +182,47 @@ func TestBrokenRedisFallsBackToPostgres(t *testing.T) {
 		t.Errorf("cache results = %v, want an error recorded", f.results)
 	}
 }
+
+// Keep the query in flight long enough for all four independent services
+// to observe the same empty key. Include the delay in the reported time.
+func TestReplicaFill(t *testing.T) {
+	ctx := context.Background()
+	rdb := testdb.NewRedis(t)
+	f := newFixture(t, rdb)
+	link, err := f.svc.Shorten(ctx, "https://example.com/hot")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.store.delay = 10 * time.Millisecond
+	var replicas []*shortener.Service
+	for range 4 {
+		s, err := shortener.New(f.store, f.enc, "http://sho.rt", shortener.WithCache(cache.New(rdb)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = s.RefreshMaxID(ctx); err != nil {
+			t.Fatal(err)
+		}
+		replicas = append(replicas, s)
+	}
+	for _, phase := range []string{"cold", "expiry"} {
+		if phase == "expiry" {
+			if !rdb.PExpire(ctx, "link:1", time.Millisecond).Val() {
+				t.Fatal("missing hot key")
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		f.store.gets.Store(0)
+		start := time.Now()
+		var wg sync.WaitGroup
+		for _, s := range replicas {
+			wg.Go(func() {
+				if got, err := s.Resolve(ctx, link.Code); err != nil || got != "https://example.com/hot" {
+					t.Errorf("got %q, %v", got, err)
+				}
+			})
+		}
+		wg.Wait()
+		t.Logf("%s queries=%d wall=%v", phase, f.store.gets.Load(), time.Since(start))
+	}
+}

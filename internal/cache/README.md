@@ -22,3 +22,5 @@ Keys are `link:<id>`. A cached "no link" is the value `-`.
 - an ID above the max reaches neither Redis nor Postgres;
 - 50 concurrent misses for one code cost 1 Postgres lookup (`singleflight`);
 - with Redis unreachable, `Resolve` still returns the URL from Postgres.
+
+`TestReplicaFill` times simultaneous cold and expired reads on four independent services sharing a database and a Redis client.
