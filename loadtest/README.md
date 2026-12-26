@@ -71,3 +71,22 @@ For a 15-second check that the script works, run `STEPS=100,200 RAMP_S=2 HOLD_S=
 ## Limits of these numbers
 
 k6 runs on the same Mac as the service and competes with it for CPU. Requests also pass through OrbStack's port forwarding. The numbers are good for before-and-after comparison on this machine, not as production figures (ADR 0006).
+
+## Compare replicas on a disposable stack
+
+Build the binaries from the revision you want to test. Use Python 3.10+, Docker and k6.
+
+```sh
+mkdir -p bin
+go build -o bin/server ./cmd/server
+go build -o bin/seed ./cmd/seed
+python3 loadtest/audit.py bin/server bin/seed --seconds 10 --rates 5000 --failure
+python3 loadtest/audit.py bin/server bin/seed --seconds 10 --mix mixed
+python3 loadtest/audit.py bin/server bin/seed --seconds 10 -n 4
+```
+
+`audit.py` starts fresh Postgres and Redis containers on random loopback ports, seeds 100,000 links and starts 1, 2 or 4 native Go processes. It removes only its own containers. The client skips rate limiting. Each process has two Go scheduler threads and 20 database connections. k6 has four scheduler threads and 160 VUs. The processes still compete for CPU. Use the same laptop, idle other workloads and repeat each run.
+
+`hold.js` starts each plateau at a constant rate. It replays the same rank sequence, checks every redirect destination and sends every hundredth request as a create in mixed mode. The first three seconds start cold. Later steps reuse any warm entries. The staircase stops if completions fall below 99% of target, drops reach 1%, wrong responses reach 0.1% or redirect p99 reaches 50 ms. Inspect even smaller drop counts before claiming capacity. A short plateau only screens for saturation.
+
+Each JSON line gives totals and completions per scheduled second. Client percentiles use k6 HTTP duration. Server p50, p95 and p99 interpolate cumulative histogram differences. SELECT counts include the periodic max-ID query. Peak samples show combined app CPU percent, app RSS in KiB, k6 CPU percent and k6 RSS in KiB. One core is 100%. These exclude Docker. The cycle stops Redis a third of the way in and starts it after two thirds. Times use seconds since launching k6 and include Docker overhead. Health checks poll the first process.
