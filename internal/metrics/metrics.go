@@ -53,7 +53,7 @@ func New() *Metrics {
 		}, []string{"op"}),
 		cacheResults: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "cache_requests_total",
-			Help: "Redirect lookups by outcome: hit, negative_hit, miss, error, or above_max_id.",
+			Help: "Redirect lookups by outcome: local_hit, hit, negative_hit, miss, error, or above_max_id.",
 		}, []string{"result"}),
 		rateLimit: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "rate_limit_decisions_total",

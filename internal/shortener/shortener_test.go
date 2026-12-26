@@ -92,3 +92,54 @@ func TestResolveUnknownCodes(t *testing.T) {
 		}
 	}
 }
+
+func TestHotLinks(t *testing.T) {
+	svc := newService(t)
+	WithHotCache()(svc)
+	ctx := context.Background()
+	link, err := svc.Shorten(ctx, "https://example.com/test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result string
+	svc.observe = func(s string) { result = s }
+	for range 2 {
+		if url, err := svc.Resolve(ctx, link.Code); err != nil || url != "https://example.com/test" {
+			t.Fatalf("%q %v", url, err)
+		}
+	}
+	if result != LocalHit {
+		t.Fatal(result)
+	}
+	svc.hot.put(1+uint64(len(svc.hot)), "https://example.com/other")
+	if _, ok := svc.hot.get(1); ok {
+		t.Fatal("collision")
+	}
+	svc.hot[1].Store(&hotLink{id: 1, url: "expired"})
+	if _, ok := svc.hot.get(1); ok {
+		t.Fatal("expired")
+	}
+}
+
+func BenchmarkResolve(b *testing.B) {
+	enc, _ := shortcode.New([]byte("test-key-0123456789abcdef"))
+	for _, hot := range []bool{false, true} {
+		name := "memoryStore"
+		if hot {
+			name = "hot"
+		}
+		b.Run(name, func(b *testing.B) {
+			svc, _ := New(&memStore{}, enc, "http://sho.rt")
+			if hot {
+				WithHotCache()(svc)
+			}
+			ctx := context.Background()
+			link, _ := svc.Shorten(ctx, "https://example.com/test")
+			for b.Loop() {
+				if _, err := svc.Resolve(ctx, link.Code); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}

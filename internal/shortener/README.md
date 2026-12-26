@@ -43,3 +43,5 @@ The core of the service. It validates URLs, saves them through a `Store`, turns 
 `WithReplicas()` publishes creates and rechecks the maximum on higher IDs before step 2 (ADR 0028).
 
 `FillCoordinator.AwaitFill` lets a local singleflight leader wait briefly for a peer on a cache miss with `WithReplicas`. Cache errors bypass coordination.
+
+`hot.go` adds `WithHotCache()`. Before step 3 the service checks a bounded table of positive results. `LocalHit` counts these reads. `TestHotLinks` covers collisions and expiry. `BenchmarkResolve` compares a hot lookup with the uncached in-memory test store.

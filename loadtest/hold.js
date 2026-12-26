@@ -39,7 +39,7 @@ export default function () {
 export function handleSummary({metrics: m}) {
   const count = name => m[name]?.values.count || 0;
   return {stdout: JSON.stringify({
-    http: count('http_reqs'), completed: count('iterations'), invalid: count('invalid'),
+    actual_rps: m.http_reqs.values.rate, http: count('http_reqs'), completed: count('iterations'), invalid: count('invalid'),
     dropped: count('dropped_iterations'), client_ms: m.redirect_ms.values,
   })};
 }

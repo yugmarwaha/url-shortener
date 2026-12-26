@@ -18,3 +18,5 @@ On start, `run` does these steps in order:
 The limiter uses per-process buckets when Redis fails (ADR 0027).
 
 The server enables `WithReplicas` (ADR 0028). Give each process a distinct listen address and the same primary, Redis database, key and public base URL. Budget 20 pool connections per process. The limiter uses the TCP peer, so a shared reverse proxy pools its clients into one quota.
+
+`WithHotCache` keeps up to 32,768 immutable destinations per process for one minute (ADR 0031).

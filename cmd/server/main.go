@@ -142,6 +142,7 @@ func run() error {
 
 	svc, err := shortener.New(store.New(db), enc, cfg.baseURL,
 		shortener.WithReplicas(),
+		shortener.WithHotCache(),
 		shortener.WithCache(cache.New(rdb)),
 		shortener.WithCacheObserver(m.CacheResult),
 	)

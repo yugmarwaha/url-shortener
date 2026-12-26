@@ -102,11 +102,11 @@ def hold(args, hosts, apps, codes, redis, rate, seconds, phase):
             raise RuntimeError('k6 failed')
         data = json.load(client.stdout)
     delta = scrape(hosts) - before
-    reads = sum(delta[k] for k in ('hit', 'negative_hit', 'miss', 'error'))
+    reads = delta['+Inf']
     data.update(phase=phase, mix=args.mix, replicas=args.n, target=rate, seconds=seconds,
                 completed_per_s=data['completed']/seconds, events=events,
                 server_ms=[percentile(delta, q) for q in (.5, .95, .99)],
-                hit_fraction=delta['hit']/reads if reads else None, counters=dict(delta),
+                hit_fraction=(delta['hit']+delta['local_hit'])/reads if reads else None, counters=dict(delta),
                 peak_app_pct_kib_client_pct_kib=[max(col) for col in zip(*samples)])
     print(json.dumps(data), flush=True)
     return (data['completed'] >= .99*rate*seconds and data['invalid'] < .001*data['http']

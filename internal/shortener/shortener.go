@@ -59,6 +59,7 @@ type FillCoordinator interface {
 
 // Cache results passed to the observer set by WithCacheObserver.
 const (
+	LocalHit         = "local_hit"
 	CacheHit         = "hit"
 	CacheNegativeHit = "negative_hit"
 	CacheMiss        = "miss"
@@ -76,6 +77,7 @@ type Service struct {
 	encoder *shortcode.Encoder
 	baseURL *url.URL
 
+	hot      *hotTable
 	replicas bool
 	cache    Cache
 	observe  func(result string)
@@ -188,6 +190,10 @@ func (s *Service) Resolve(ctx context.Context, code string) (string, error) {
 		return "", ErrNotFound
 	}
 
+	if url, ok := s.hot.get(id); ok {
+		s.observe(LocalHit)
+		return url, nil
+	}
 	miss := false
 	if s.cache != nil {
 		entry, err := s.cache.Get(ctx, id)
@@ -196,6 +202,7 @@ func (s *Service) Resolve(ctx context.Context, code string) (string, error) {
 			s.observe(CacheNegativeHit)
 			return "", ErrNotFound
 		case err == nil:
+			s.hot.put(id, entry.URL)
 			s.observe(CacheHit)
 			return entry.URL, nil
 		case errors.Is(err, ErrCacheMiss):
@@ -226,7 +233,9 @@ func (s *Service) Resolve(ctx context.Context, code string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return v.(string), nil
+	url := v.(string)
+	s.hot.put(id, url)
+	return url, nil
 }
 
 // lookup reads id from the store and caches the answer, found or not.

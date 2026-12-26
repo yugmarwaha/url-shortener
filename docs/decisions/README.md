@@ -34,3 +34,4 @@ Each file records one design decision: the context, the choice, the alternatives
 | [0028](0028-replicas.md) | Check new IDs across replicas |
 | [0029](0029-redis-timeouts.md) | Pause Redis calls after transport failures |
 | [0030](0030-fill.md) | Coalesce cache fills across replicas |
+| [0031](0031-hot-links.md) | Cache immutable destinations in memory |
