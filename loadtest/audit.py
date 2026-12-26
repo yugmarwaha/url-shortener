@@ -4,7 +4,6 @@ import collections
 import contextlib
 import json
 import os
-import pathlib
 import re
 import socket
 import subprocess as sp
@@ -18,7 +17,11 @@ def output(*args):
 
 
 def container(stack, port, *args):
-    cid = output('docker', 'run', '-d', '--memory=512m', '-p', f'127.0.0.1::{port}', *args)
+    # Docker may reassign an ephemeral published port after a restart.
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        published = sock.getsockname()[1]
+    cid = output('docker', 'run', '-d', '--memory=512m', '-p', f'127.0.0.1:{published}:{port}', *args)
     stack.callback(output, 'docker', 'rm', '-fv', cid)
     return cid, output('docker', 'port', cid, str(port)).split(':')[-1]
 
