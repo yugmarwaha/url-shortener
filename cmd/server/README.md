@@ -14,3 +14,5 @@ On start, `run` does these steps in order:
 
 `GET /health` pings Postgres and Redis. It returns 200 if both answer within 2 seconds and 503 otherwise.
 
+
+The limiter uses per-process buckets when Redis fails (ADR 0027).

@@ -6,13 +6,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log/slog"
+	"hash/maphash"
 	"math"
 	"net"
 	"net/http"
 	"net/netip"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -26,10 +27,12 @@ type Rule struct {
 
 // Decision outcomes passed to the observer.
 const (
-	Allowed     = "allowed"
-	Limited     = "limited"
-	Allowlisted = "allowlisted"
-	Error       = "error"
+	Allowed         = "allowed"
+	Limited         = "limited"
+	Allowlisted     = "allowlisted"
+	Error           = "error"
+	FallbackAllowed = "fallback_allowed"
+	FallbackLimited = "fallback_limited"
 )
 
 // bucketScript refills, checks, and spends in one atomic step, so two
@@ -69,6 +72,8 @@ return {allowed, tostring(wait)}
 
 // Limiter applies Rules per route and client IP.
 type Limiter struct {
+	local     map[string]*localTable
+	seed      maphash.Seed
 	rdb       *redis.Client
 	rules     map[string]Rule
 	allowlist []netip.Prefix
@@ -82,6 +87,41 @@ func New(rdb *redis.Client, rules map[string]Rule, allowlist []netip.Prefix, obs
 		observe = func(string, string) {}
 	}
 	return &Limiter{rdb: rdb, rules: rules, allowlist: allowlist, observe: observe}
+}
+
+// WithLocalFallback enables per-process enforcement on Redis errors.
+// Configure it once before registering handlers. Collisions share a quota.
+func (l *Limiter) WithLocalFallback() *Limiter {
+	l.seed = maphash.MakeSeed()
+	l.local = make(map[string]*localTable, len(l.rules))
+	for route := range l.rules {
+		l.local[route] = new(localTable)
+	}
+	return l
+}
+
+type localTable [16384]localBucket
+type localBucket struct {
+	sync.Mutex
+	at     time.Time
+	tokens float64
+}
+
+func (b *localBucket) spend(rule Rule) (bool, time.Duration) {
+	b.Lock()
+	defer b.Unlock()
+	now := time.Now()
+	if b.at.IsZero() {
+		b.tokens = float64(rule.Burst)
+	} else {
+		b.tokens = math.Min(float64(rule.Burst), b.tokens+now.Sub(b.at).Seconds()*rule.Rate)
+	}
+	b.at = now
+	if b.tokens >= 1 {
+		b.tokens--
+		return true, 0
+	}
+	return false, time.Duration(math.Ceil((1 - b.tokens) / rule.Rate * float64(time.Second)))
 }
 
 // Allow spends one token from the bucket at key. It returns whether the
@@ -100,8 +140,7 @@ func (l *Limiter) Allow(ctx context.Context, key string, rule Rule) (bool, time.
 }
 
 // Wrap limits next with the rule for route. Requests from allowlisted IPs
-// skip the limiter. If Redis fails, the request goes through (fail open,
-// ADR 0009).
+// skip the limiter. Redis errors use the configured fallback.
 func (l *Limiter) Wrap(route string, next http.Handler) http.Handler {
 	rule, ok := l.rules[route]
 	if !ok {
@@ -120,20 +159,27 @@ func (l *Limiter) Wrap(route string, next http.Handler) http.Handler {
 			return
 		}
 
-		allowed, wait, err := l.Allow(r.Context(), "rl:"+route+":"+ip.String(), rule)
-		switch {
-		case err != nil:
-			l.observe(route, Error)
-			slog.Warn("rate limiter failed, allowing request", "err", err)
-			next.ServeHTTP(w, r)
-		case !allowed:
-			l.observe(route, Limited)
+		key := "rl:" + route + ":" + ip.String()
+		allowed, wait, err := l.Allow(r.Context(), key, rule)
+		yes, no := Allowed, Limited
+		if err != nil {
+			table := l.local[route]
+			if table == nil {
+				l.observe(route, Error)
+				next.ServeHTTP(w, r)
+				return
+			}
+			yes, no = FallbackAllowed, FallbackLimited
+			allowed, wait = table[maphash.String(l.seed, key)%uint64(len(table))].spend(rule)
+		}
+		if !allowed {
+			l.observe(route, no)
 			w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusTooManyRequests)
 			json.NewEncoder(w).Encode(map[string]string{"error": "rate limit exceeded"})
-		default:
-			l.observe(route, Allowed)
+		} else {
+			l.observe(route, yes)
 			next.ServeHTTP(w, r)
 		}
 	})

@@ -152,7 +152,7 @@ func run() error {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", healthHandler(db, rdb))
 	mux.Handle("GET /metrics", m.Handler())
-	limiter := ratelimit.New(rdb, rateLimits, allowlist, m.RateLimitDecision)
+	limiter := ratelimit.New(rdb, rateLimits, allowlist, m.RateLimitDecision).WithLocalFallback()
 	httpapi.Routes(mux, svc, limiter.Wrap)
 
 	srv := &http.Server{

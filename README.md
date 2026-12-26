@@ -112,3 +112,5 @@ Each folder has its own `README.md` that lists its files and what they do.
 | `.claude/` | Rules and skills for Claude Code |
 
 A redirect travels through the packages in this order: `ratelimit` checks the client IP, `httpapi` receives the request, and `shortener` decodes the code with `shortcode`. `shortener` then rejects IDs above the largest known ID, checks `cache`, and reads from `store` only on a cache miss.
+
+During Redis outages the server applies each rate limit per process. Peers can share a bucket (ADR 0027).

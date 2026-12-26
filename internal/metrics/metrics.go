@@ -57,7 +57,7 @@ func New() *Metrics {
 		}, []string{"result"}),
 		rateLimit: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "rate_limit_decisions_total",
-			Help: "Rate limiter decisions by route and result: allowed, limited, allowlisted, or error.",
+			Help: "Rate limiter decisions by route and result: allowed, limited, allowlisted, fallback_allowed, fallback_limited, or error.",
 		}, []string{"route", "result"}),
 	}
 	m.registry.MustRegister(

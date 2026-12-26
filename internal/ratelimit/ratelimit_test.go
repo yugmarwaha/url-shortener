@@ -155,3 +155,18 @@ func TestUnknownRouteIsNotLimited(t *testing.T) {
 		t.Errorf("status %d, want 200", code)
 	}
 }
+
+func TestLocalFallbackBoundsBurst(t *testing.T) {
+	rdb := redis.NewClient(&redis.Options{Addr: "127.0.0.1:1"})
+	rdb.Close()
+	var results []string
+	l := ratelimit.New(rdb, map[string]ratelimit.Rule{"r": {Rate: 0.01, Burst: 1}}, nil, func(_, result string) { results = append(results, result) }).WithLocalFallback()
+	h := l.Wrap("r", ok)
+	if send(h, "10.0.0.1").Code != 200 {
+		t.Fatal("first request denied")
+	}
+	w := send(h, "10.0.0.1")
+	if w.Code != 429 || w.Header().Get("Retry-After") == "" || results[0] != ratelimit.FallbackAllowed || results[1] != ratelimit.FallbackLimited {
+		t.Fatalf("%v %v", w, results)
+	}
+}
