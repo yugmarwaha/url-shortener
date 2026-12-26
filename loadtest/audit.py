@@ -2,11 +2,13 @@
 import argparse
 import collections
 import contextlib
+import http.client
 import json
 import os
 import re
 import socket
 import subprocess as sp
+import sys
 import tempfile
 import time
 import urllib.request
@@ -64,9 +66,12 @@ def percentile(delta, q):
 
 
 def hold(args, hosts, apps, codes, redis, rate, seconds, phase):
+    # Do not compete with other work when the host is already saturated.
+    if os.getloadavg()[0] > (os.cpu_count() or 1):
+        raise RuntimeError('one-minute load exceeds logical CPU count')
     before = scrape(hosts)
     env = dict(os.environ, HOSTS=','.join(hosts), RATE=str(rate), MIX=args.mix,
-               SECONDS_HOLD=str(seconds), CODES=codes, GOMAXPROCS='4', K6_NO_USAGE_REPORT='true')
+               SECONDS_HOLD=str(seconds), CODES=codes, GOMAXPROCS=str(args.client_cpus), K6_NO_USAGE_REPORT='true')
     start = time.monotonic()
     client = sp.Popen(['k6', 'run', '-q', 'loadtest/hold.js'], env=env, stdout=sp.PIPE, text=True)
     samples = []
@@ -94,7 +99,8 @@ def hold(args, hosts, apps, codes, redis, rate, seconds, phase):
                     cpu += float(pct)
                     rss += int(kb)
             samples.append((cpu, rss, gen, mem))
-            if rss+mem > 2000000 or elapsed > seconds+15:
+            if (rss+mem > 2000000 or elapsed > seconds+15 or
+                    os.getloadavg()[0] > 1.25*(os.cpu_count() or 1)):
                 client.kill()
                 raise RuntimeError('resource or time limit')
             time.sleep(.45)
@@ -103,7 +109,7 @@ def hold(args, hosts, apps, codes, redis, rate, seconds, phase):
         data = json.load(client.stdout)
     delta = scrape(hosts) - before
     reads = delta['+Inf']
-    data.update(phase=phase, mix=args.mix, replicas=args.n, target=rate, seconds=seconds,
+    data.update(load_1m=os.getloadavg()[0], client_cpus=args.client_cpus, phase=phase, mix=args.mix, replicas=args.n, target=rate, seconds=seconds,
                 completed_per_s=data['completed']/seconds, events=events,
                 server_ms=[percentile(delta, q) for q in (.5, .95, .99)],
                 hit_fraction=(delta['hit']+delta['local_hit'])/reads if reads else None, counters=dict(delta),
@@ -111,6 +117,25 @@ def hold(args, hosts, apps, codes, redis, rate, seconds, phase):
     print(json.dumps(data), flush=True)
     return (data['completed'] >= .99*rate*seconds and data['invalid'] < .001*data['http']
             and data['client_ms']['p(99)'] < 50 and data['dropped'] < .01*rate*seconds)
+
+
+def verify_links(hosts):
+    # Use HTTPConnection so a redirect can never take the probe off loopback.
+    for i, writer in enumerate(hosts):
+        dest = f'https://example.com/replica/{i}'
+        with contextlib.closing(http.client.HTTPConnection(writer[7:], timeout=3)) as conn:
+            conn.request('POST', '/shorten', json.dumps({'url': dest}))
+            res = conn.getresponse()
+            if res.status != 201:
+                raise RuntimeError('create failed')
+            code = json.load(res)['code']
+        for reader in hosts[i+1:] + hosts[:i+1]:
+            with contextlib.closing(http.client.HTTPConnection(reader[7:], timeout=3)) as conn:
+                conn.request('GET', '/' + code)
+                res = conn.getresponse()
+                if res.status != 302 or res.getheader('Location') != dest:
+                    raise RuntimeError('replica returned the wrong link')
+    print(f'checked {len(hosts)**2} immediate redirects', file=sys.stderr)
 
 
 def run(args, stack):
@@ -141,6 +166,12 @@ def run(args, stack):
             sp.run([args.seed, '-out', codes], env=env, check=True)
     time.sleep(1.2)
 
+    if args.verify:
+        verify_links(hosts)
+        output('docker', 'stop', '-t', '1', redis)
+        verify_links(hosts)
+        return
+
     def step(rate, seconds, phase):
         return hold(args, hosts, apps, codes, redis, rate, seconds, phase)
 
@@ -166,8 +197,15 @@ if __name__ == '__main__':
     parser.add_argument('--mix', choices=['mixed', 'redirect'], default='redirect')
     parser.add_argument('--seconds', type=int, default=15)
     parser.add_argument('--rates', type=int, nargs='+', default=[5000, 10000, 15000, 20000, 25000, 30000])
+    parser.add_argument('--verify', action='store_true')
+    parser.add_argument('--client-cpus', type=int, choices=[2, 4], default=4)
     parser.add_argument('--failure', action='store_true')
     opts = parser.parse_args()
+    if opts.failure and opts.rates[-1] != 5000:
+        parser.error('end at 5000 before cycling Redis')
+    if opts.rates != sorted(opts.rates) or opts.rates[0] > 5000 or any(
+            b-a > 5000 for a, b in zip(opts.rates, opts.rates[1:])):
+        parser.error('start at or below 5000 and increase by at most 5000')
     if not (3 <= opts.seconds <= 300 and 0 < min(opts.rates) and max(opts.rates) <= 50000):
         parser.error('use 3–300 seconds and 1–50000 requests/s')
     with contextlib.ExitStack() as cleanup:

@@ -92,3 +92,7 @@ python3 loadtest/audit.py bin/server bin/seed --seconds 10 -n 4
 Each JSON line gives totals and completions per scheduled second. Client percentiles use k6 HTTP duration. Server p50, p95 and p99 interpolate cumulative histogram differences. SELECT counts include the periodic max-ID query. Peak samples show combined app CPU percent, app RSS in KiB, k6 CPU percent and k6 RSS in KiB. One core is 100%. These exclude Docker. The cycle stops Redis a third of the way in and starts it after two thirds. Times use seconds since launching k6 and include Docker overhead. Health checks poll the first process.
 
 `actual_rps` uses k6 elapsed time. `hit_fraction` divides local plus Redis positive hits by the server redirect count. Redis errors can count failed writes too.
+
+`--verify -n 4` skips k6. It creates one link on each process and immediately reads each link from all four, first with Redis and then without it. A wrong status or destination stops the probe. Use `--client-cpus 2` to check sensitivity to k6's Go scheduler budget. The default is 4. These limits do not reserve physical cores.
+
+Before each plateau the runner checks one-minute load against the logical CPU count. It stops mid-run above 125%, after 15 extra seconds or when combined app and generator RSS exceeds 2,000,000 KiB. Start at 5,000 or less and step by at most 5,000. End at 5,000 for `--failure`.
