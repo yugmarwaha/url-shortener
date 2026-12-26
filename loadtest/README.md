@@ -98,3 +98,5 @@ Each JSON line gives totals and completions per scheduled second. Client percent
 Before each plateau the runner checks one-minute load against the logical CPU count. It stops mid-run above 125%, after 15 extra seconds or when combined app and generator RSS exceeds 2,000,000 KiB. Start at 5,000 or less and step by at most 5,000. End at 5,000 for `--failure`.
 
 `python3 loadtest/report.py run.jsonl` converts one or more saved runs to tab-separated rows, including stopped staircases. It recomputes hit share from the redirect histogram to account for old counters that included write errors. `NA` means a counter was unavailable. SQL rates use the scheduled hold time.
+
+[Audit results](results/README.md) include the pre-change measurements, partial runs and commands.

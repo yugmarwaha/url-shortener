@@ -82,8 +82,8 @@ Every term used in this project's design, in plain words. Grouped by topic.
 - **Cache stampede (thundering herd)**: a popular entry expires and hundreds of requests hit the database at the same moment for the same row.
 - **singleflight**: a Go tool that lets only one of those identical requests query the database while the rest wait and share its answer.
 - **Cache warm-up**: the first minutes after a cache starts empty, when most lookups miss. Our hit ratio was 91.5% in the first step and 99.6% a minute later.
-- **Max-ID check**: the service remembers the largest link ID. A code that decodes to a bigger ID can't exist, so it gets a 404 without touching Redis or Postgres.
-- **Fail fast**: give up on a broken dependency in milliseconds instead of waiting seconds. Our Redis client times out after 100 ms and never retries, so a dead cache barely slows requests.
+- **Max-ID check**: the service remembers the largest link ID. The server rechecks larger IDs against Postgres before returning 404.
+- **Fail fast**: give up on a broken dependency in milliseconds instead of waiting seconds. The server budgets 20 ms per Redis I/O operation and pauses calls after transport failures.
 - **Interface (Go)**: a list of methods a type must have. `shortener` asks for any `Cache`; `internal/cache` provides one backed by Redis. Swapping Redis for something else wouldn't touch `shortener`.
 
 ## Rate limiting

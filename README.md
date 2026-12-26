@@ -17,7 +17,7 @@ A URL shortener in Go, backed by Postgres and a Redis cache, built to handle 5,0
 | 7. Rate limiting | Done |
 | 8. Final load tests: 5 minutes at 5,000 req/s, and Redis stopped | Done |
 
-Measured results live in a Notion page, not in this repo.
+The [local audit](loadtest/results/README.md) includes raw measurements. Notion preserves the historical runs.
 
 ## Run it
 
@@ -111,7 +111,7 @@ Each folder has its own `README.md` that lists its files and what they do.
 | `docs/GLOSSARY.md` | Every technical term, in plain words |
 | `.claude/` | Rules and skills for Claude Code |
 
-A redirect travels through the packages in this order: `ratelimit` checks the client IP, `httpapi` receives the request, and `shortener` decodes the code with `shortcode`. `shortener` then rejects IDs above the largest known ID, checks `cache`, and reads from `store` only on a cache miss.
+A redirect travels through the packages in this order: `ratelimit` checks the client IP, `httpapi` receives the request, and `shortener` decodes the code with `shortcode`. `shortener` rechecks higher IDs against Postgres. It looks for known IDs in memory, then Redis, then Postgres.
 
 During Redis outages the server applies each rate limit per process. Peers can share a bucket (ADR 0027).
 

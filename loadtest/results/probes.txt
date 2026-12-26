@@ -1,0 +1,32 @@
+fillbefore
+    cache_test.go:226: cold queries=4 wall=21.058959ms
+    cache_test.go:226: expiry queries=4 wall=12.336708ms
+fillafter
+    cache_test.go:229: cold queries=1 wall=15.658042ms
+    cache_test.go:229: expiry queries=1 wall=15.840792ms
+checked 16 immediate redirects
+checked 16 immediate redirects
+goos: darwin
+goarch: arm64
+pkg: github.com/yugmarwaha/url-shortener/internal/shortener
+cpu: Apple M4
+BenchmarkResolve/memoryStore-10         	 3468820	       344.4 ns/op	     384 B/op	       7 allocs/op
+BenchmarkResolve/hot-10                 	23379700	        47.31 ns/op	       0 B/op	       0 allocs/op
+PASS
+ok  	github.com/yugmarwaha/url-shortener/internal/shortener	2.546s
+File: short.test
+Type: cpu
+Time: 2026-12-26 04:43:23 CST
+Duration: 2.42s, Total samples = 2290ms (94.66%)
+Showing nodes accounting for 1620ms, 70.74% of 2290ms total
+Dropped 65 nodes (cum <= 11.45ms)
+Showing top 8 nodes out of 102
+      flat  flat%   sum%        cum   cum%
+     550ms 24.02% 24.02%      580ms 25.33%  runtime.walltime
+     360ms 15.72% 39.74%      460ms 20.09%  runtime.nanotime1
+     260ms 11.35% 51.09%      260ms 11.35%  runtime.kevent
+     140ms  6.11% 57.21%      140ms  6.11%  runtime.madvise
+     130ms  5.68% 62.88%      130ms  5.68%  runtime.libcCall
+      70ms  3.06% 65.94%       70ms  3.06%  runtime.pthread_cond_wait
+      60ms  2.62% 68.56%       60ms  2.62%  runtime.pthread_cond_signal
+      50ms  2.18% 70.74%      110ms  4.80%  github.com/yugmarwaha/url-shortener/internal/shortcode.(*Encoder).Decode
