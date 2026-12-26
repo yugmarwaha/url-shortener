@@ -61,3 +61,14 @@ func TestSQLCommand(t *testing.T) {
 		}
 	}
 }
+
+func TestMethodCardinality(t *testing.T) {
+	m := New()
+	h := m.Middleware(http.NotFoundHandler())
+	for _, method := range []string{"CUSTOMA", "CUSTOMB"} {
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(method, "/secret", nil))
+	}
+	if testutil.CollectAndCount(m.requests) != 1 || testutil.CollectAndCount(m.requestDuration) != 1 {
+		t.Fatal("client-defined methods created new series")
+	}
+}

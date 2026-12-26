@@ -35,3 +35,5 @@ Histograms use these bucket bounds in seconds: 0.0001, 0.00025, 0.0005, 0.001, 0
 ## Tests
 
 `metrics_test.go` checks that three different codes land in one `GET /{code}` series, that unmatched requests get `route="unmatched"`, and that `/metrics` serves the expected names.
+
+The middleware groups nonstandard HTTP methods under `OTHER`. `TestMethodCardinality` verifies that custom methods share one series.

@@ -90,8 +90,15 @@ func (m *Metrics) Middleware(next http.Handler) http.Handler {
 		if route == "" {
 			route = "unmatched"
 		}
-		m.requests.WithLabelValues(route, r.Method, strconv.Itoa(rec.status)).Inc()
-		m.requestDuration.WithLabelValues(route, r.Method).Observe(time.Since(start).Seconds())
+		// HTTP method tokens come from the client. Bound unmatched traffic too.
+		method := r.Method
+		switch method {
+		case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodOptions, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodConnect, http.MethodTrace:
+		default:
+			method = "OTHER"
+		}
+		m.requests.WithLabelValues(route, method, strconv.Itoa(rec.status)).Inc()
+		m.requestDuration.WithLabelValues(route, method).Observe(time.Since(start).Seconds())
 	})
 }
 
